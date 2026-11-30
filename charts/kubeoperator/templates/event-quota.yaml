@@ -1,0 +1,14 @@
+{{- $quota := dig "quota" (dict) (.Values.events | default dict) | default dict -}}
+{{- if (dig "enabled" true $quota) }}
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ printf "%s-event-journal" .Release.Name | quote }}
+  namespace: {{ required "watchNamespace is required" .Values.watchNamespace | quote }}
+spec:
+  hard:
+    count/reliabilityevents.reliability.kubeoperator.io: {{ (dig "eventCount" 2048 $quota) | quote }}
+    count/eventdeliveries.reliability.kubeoperator.io: {{ (dig "deliveryCount" 4096 $quota) | quote }}
+    count/runbookruns.reliability.kubeoperator.io: {{ (dig "runbookRunCount" 2048 $quota) | quote }}
+    count/eventreceipts.reliability.kubeoperator.io: {{ (dig "receiptCount" 2048 $quota) | quote }}
+{{- end }}

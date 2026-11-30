@@ -1,0 +1,14 @@
+{{- if (dig "pullEnabled" false (.Values.events | default dict)) }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-event-consumer" .Release.Name | quote }}
+  namespace: {{ required "watchNamespace is required" .Values.watchNamespace | quote }}
+rules:
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [reliabilityevents, eventdeliveries]
+    verbs: [get, list, watch]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [eventreceipts]
+    verbs: [get, create]
+{{- end }}

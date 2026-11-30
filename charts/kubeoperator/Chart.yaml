@@ -1,0 +1,6 @@
+apiVersion: v2
+name: kubeoperator
+description: Kubernetes workload availability observation and Incident lifecycle
+type: application
+version: 0.1.0
+appVersion: '0.1.0'

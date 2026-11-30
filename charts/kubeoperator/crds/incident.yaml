@@ -1,0 +1,440 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: incidents.reliability.kubeoperator.io
+spec:
+  group: reliability.kubeoperator.io
+  scope: Namespaced
+  names:
+    plural: incidents
+    singular: incident
+    kind: Incident
+    shortNames: [relinc]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Target
+          type: string
+          jsonPath: .spec.target.name
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Occurrences
+          type: integer
+          jsonPath: .status.occurrences
+        - name: Detected
+          type: date
+          jsonPath: .spec.initial.detectedAt
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          x-kubernetes-validations:
+            - rule: >-
+                !has(oldSelf.status) || !has(oldSelf.status.outbox) || !has(oldSelf.status.outbox.sequence) ||
+                (has(self.status) && has(self.status.outbox) && has(self.status.outbox.sequence) &&
+                 self.status.outbox.sequence >= oldSelf.status.outbox.sequence)
+              message: committed event outbox sequence cannot be removed or decreased
+          properties:
+            spec:
+              type: object
+              required: [target, rule, ruleVersion, initial]
+              x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: Incident spec is immutable
+              properties:
+                target:
+                  type: object
+                  required: [tenant, clusterID, apiVersion, kind, namespace, name, uid]
+                  x-kubernetes-validations:
+                    - rule: self.tenant == self.namespace
+                      message: tenant must identify the target namespace
+                  properties:
+                    tenant:
+                      type: string
+                      minLength: 1
+                      maxLength: 63
+                    clusterID:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                    apiVersion:
+                      type: string
+                      enum: [apps/v1]
+                    kind:
+                      type: string
+                      enum: [Deployment]
+                    namespace:
+                      type: string
+                      minLength: 1
+                      maxLength: 63
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                    uid:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                rule:
+                  type: string
+                  enum: [deployment.availability]
+                ruleVersion:
+                  type: string
+                  minLength: 1
+                  maxLength: 32
+                initial:
+                  type: object
+                  required: [detectedAt, unavailableSince, generation, desiredReplicas, availableReplicas, resourceVersion, minimumUnavailableSeconds]
+                  x-kubernetes-validations:
+                    - rule: self.availableReplicas < self.desiredReplicas
+                      message: initial evidence must show a shortfall
+                    - rule: self.unavailableSince <= self.detectedAt
+                      message: unavailability must precede detection
+                  properties:
+                    detectedAt:
+                      type: string
+                      format: date-time
+                    unavailableSince:
+                      type: string
+                      format: date-time
+                    generation:
+                      type: integer
+                      format: int64
+                      minimum: 1
+                    desiredReplicas:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                    availableReplicas:
+                      type: integer
+                      format: int32
+                      minimum: 0
+                    resourceVersion:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    minimumUnavailableSeconds:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      maximum: 900
+            status:
+              type: object
+              properties:
+                outbox:
+                  type: object
+                  properties:
+                    sequence:
+                      type: integer
+                      format: int64
+                      minimum: 0
+                    active:
+                      type: array
+                      maxItems: 128
+                      items:
+                        type: string
+                        maxLength: 128
+                    pending:
+                      type: array
+                      maxItems: 128
+                      items:
+                        type: object
+                        required:
+                        - specversion
+                        - id
+                        - source
+                        - type
+                        - subject
+                        - time
+                        - fingerprint
+                        - rule
+                        - ruleVersion
+                        - target
+                        - origin
+                        - observedAt
+                        properties:
+                          specversion:
+                            type: string
+                            enum:
+                            - '1.0'
+                          id:
+                            type: string
+                            minLength: 1
+                            maxLength: 128
+                          source:
+                            type: string
+                            minLength: 1
+                            maxLength: 512
+                          type:
+                            type: string
+                            enum:
+                            - fault.detected
+                            - risk.detected
+                            - fault.recovered
+                          subject:
+                            type: string
+                            minLength: 1
+                            maxLength: 512
+                          time:
+                            type: string
+                            format: date-time
+                          fingerprint:
+                            type: string
+                            minLength: 1
+                            maxLength: 128
+                          rule:
+                            type: string
+                            minLength: 1
+                            maxLength: 64
+                          ruleVersion:
+                            type: string
+                            minLength: 1
+                            maxLength: 32
+                          target:
+                            type: object
+                            required:
+                            - tenant
+                            - clusterID
+                            - apiVersion
+                            - kind
+                            - namespace
+                            - name
+                            - uid
+                            x-kubernetes-validations:
+                            - rule: self.tenant == self.namespace
+                              message: tenant must identify the target namespace
+                            - rule: (self.kind == 'Deployment') == (self.apiVersion == 'apps/v1')
+                              message: target apiVersion must match its kind
+                            properties:
+                              tenant:
+                                type: string
+                                minLength: 1
+                                maxLength: 63
+                              clusterID:
+                                type: string
+                                minLength: 1
+                                maxLength: 253
+                              apiVersion:
+                                type: string
+                                enum:
+                                - apps/v1
+                                - v1
+                              kind:
+                                type: string
+                                enum:
+                                - Deployment
+                                - Pod
+                                - PersistentVolumeClaim
+                              namespace:
+                                type: string
+                                minLength: 1
+                                maxLength: 63
+                              name:
+                                type: string
+                                minLength: 1
+                                maxLength: 253
+                              uid:
+                                type: string
+                                minLength: 1
+                                maxLength: 128
+                          origin:
+                            type: object
+                            required:
+                            - kind
+                            - name
+                            - uid
+                            properties:
+                              kind:
+                                type: string
+                                enum:
+                                - Incident
+                                - ReliabilityReport
+                              name:
+                                type: string
+                                minLength: 1
+                                maxLength: 253
+                              uid:
+                                type: string
+                                minLength: 1
+                                maxLength: 128
+                          observedAt:
+                            type: string
+                            format: date-time
+                phase:
+                  type: string
+                  enum: [Open, Resolved, Closed]
+                occurrences:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                finishedAt:
+                  type: string
+                  format: date-time
+                conditions:
+                  type: array
+                  maxItems: 16
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, reason, message, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        minLength: 1
+                        maxLength: 316
+                      status:
+                        type: string
+                        enum: ['True', 'False', Unknown]
+                      reason:
+                        type: string
+                        minLength: 1
+                        maxLength: 1024
+                      message:
+                        type: string
+                        maxLength: 4096
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                investigation:
+                  type: object
+                  required: [occurrence, attempts, startedAt, sampleStartedAt, observedAt, topology, analysis]
+                  properties:
+                    occurrence:
+                      type: integer
+                      format: int64
+                      minimum: 1
+                    attempts:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      maximum: 3
+                    startedAt:
+                      type: string
+                      format: date-time
+                    sampleStartedAt:
+                      type: string
+                      format: date-time
+                    observedAt:
+                      type: string
+                      format: date-time
+                    nextAttemptAt:
+                      type: string
+                      format: date-time
+                    topology:
+                      type: object
+                      required: [quality, reason]
+                      properties:
+                        quality:
+                          type: string
+                          enum: [Complete, Partial, Unknown]
+                        reason:
+                          type: string
+                          enum: [Collected, PageBudgetExceeded, EvidenceLimitExceeded, TargetChanged, OutageChanged, SourceUnavailable]
+                        deploymentGeneration:
+                          type: integer
+                          format: int64
+                          minimum: 1
+                        deploymentResourceVersion:
+                          type: string
+                          maxLength: 128
+                        replicaSetsResourceVersion:
+                          type: string
+                          maxLength: 128
+                        podsResourceVersion:
+                          type: string
+                          maxLength: 128
+                        edges:
+                          type: array
+                          maxItems: 64
+                          items:
+                            type: object
+                            required: [owner, dependent, source, dependentResourceVersion]
+                            properties:
+                              owner: &resourceIdentity
+                                type: object
+                                required: [kind, name, uid]
+                                properties:
+                                  kind:
+                                    type: string
+                                    enum: [Deployment, ReplicaSet, Pod]
+                                  name:
+                                    type: string
+                                    minLength: 1
+                                    maxLength: 253
+                                  uid:
+                                    type: string
+                                    minLength: 1
+                                    maxLength: 128
+                              dependent: *resourceIdentity
+                              source:
+                                type: string
+                                enum: [ownerReferences.controller]
+                              dependentResourceVersion:
+                                type: string
+                                minLength: 1
+                                maxLength: 128
+                        pods:
+                          type: array
+                          maxItems: 48
+                          items:
+                            type: object
+                            required: [uid]
+                            properties:
+                              uid:
+                                type: string
+                                minLength: 1
+                                maxLength: 128
+                              inactive:
+                                type: boolean
+                              scheduled:
+                                type: boolean
+                              ready:
+                                type: boolean
+                              schedulingBlocked:
+                                type: boolean
+                              imagePullBlocked:
+                                type: boolean
+                    analysis:
+                      type: object
+                      required: [ruleVersion, conclusion]
+                      properties:
+                        ruleVersion:
+                          type: string
+                          minLength: 1
+                          maxLength: 64
+                        conclusion:
+                          type: string
+                          enum: [Unconfirmed, InsufficientEvidence]
+                        candidates:
+                          type: array
+                          maxItems: 2
+                          items:
+                            type: object
+                            required: [code, observedSupport, supportingPods]
+                            properties:
+                              code:
+                                type: string
+                                enum: [SchedulingBlocked, ImagePullBlocked]
+                              observedSupport:
+                                type: integer
+                                format: int32
+                                minimum: 1
+                                maximum: 48
+                              supportingPods: &podReferences
+                                type: array
+                                maxItems: 8
+                                items:
+                                  type: string
+                                  minLength: 1
+                                  maxLength: 128
+                              counterEvidencePods: *podReferences

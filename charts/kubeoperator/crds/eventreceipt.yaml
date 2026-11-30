@@ -1,0 +1,35 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: eventreceipts.reliability.kubeoperator.io
+spec:
+  group: reliability.kubeoperator.io
+  scope: Namespaced
+  names:
+    plural: eventreceipts
+    singular: eventreceipt
+    kind: EventReceipt
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [eventID, deliveryUID]
+              x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: EventReceipt spec is immutable
+              properties:
+                eventID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                deliveryUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128

@@ -1,0 +1,59 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: reliabilitypolicies.reliability.kubeoperator.io
+spec:
+  group: reliability.kubeoperator.io
+  scope: Namespaced
+  names:
+    plural: reliabilitypolicies
+    singular: reliabilitypolicy
+    kind: ReliabilityPolicy
+    shortNames: [relpolicy]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          x-kubernetes-validations:
+            - rule: self.metadata.name == 'namespace-policy'
+              message: only namespace-policy is permitted in each namespace
+          properties:
+            spec:
+              type: object
+              x-kubernetes-validations:
+                - rule: >-
+                    self.mode != 'RuleDriven' ||
+                    (has(self.eventTypes) && size(self.eventTypes) > 0 &&
+                     has(self.rules) && size(self.rules) > 0 &&
+                     has(self.runbookRef))
+                  message: RuleDriven requires explicit event types, rules, and a Runbook reference
+              properties:
+                mode:
+                  type: string
+                  enum: [ObserveOnly, RuleDriven]
+                  default: ObserveOnly
+                eventTypes:
+                  type: array
+                  maxItems: 3
+                  x-kubernetes-list-type: set
+                  items:
+                    type: string
+                    enum: [fault.detected, risk.detected, fault.recovered]
+                rules:
+                  type: array
+                  maxItems: 16
+                  x-kubernetes-list-type: set
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 64
+                    pattern: '^[a-z0-9][a-z0-9._-]*$'
+                runbookRef:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'

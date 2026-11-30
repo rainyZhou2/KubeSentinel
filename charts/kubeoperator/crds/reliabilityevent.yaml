@@ -1,0 +1,135 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: reliabilityevents.reliability.kubeoperator.io
+spec:
+  group: reliability.kubeoperator.io
+  scope: Namespaced
+  names:
+    plural: reliabilityevents
+    singular: reliabilityevent
+    kind: ReliabilityEvent
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - name: Type
+          type: string
+          jsonPath: .spec.event.type
+        - name: Rule
+          type: string
+          jsonPath: .spec.event.rule
+        - name: Observed
+          type: date
+          jsonPath: .spec.event.observedAt
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [event, streams]
+              x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: ReliabilityEvent spec is immutable
+              properties:
+                event:
+                  type: object
+                  required: [specversion, id, source, type, subject, time, fingerprint, rule, ruleVersion, target, origin, observedAt]
+                  properties:
+                    specversion:
+                      type: string
+                      enum: ['1.0']
+                    id:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    source:
+                      type: string
+                      minLength: 1
+                      maxLength: 512
+                    type:
+                      type: string
+                      enum: [fault.detected, risk.detected, fault.recovered]
+                    subject:
+                      type: string
+                      minLength: 1
+                      maxLength: 512
+                    time:
+                      type: string
+                      format: date-time
+                    fingerprint:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    rule:
+                      type: string
+                      minLength: 1
+                      maxLength: 64
+                    ruleVersion:
+                      type: string
+                      minLength: 1
+                      maxLength: 32
+                    target:
+                      type: object
+                      required: [tenant, clusterID, apiVersion, kind, namespace, name, uid]
+                      x-kubernetes-validations:
+                        - rule: self.tenant == self.namespace
+                          message: tenant must identify the target namespace
+                        - rule: "(self.kind == 'Deployment') == (self.apiVersion == 'apps/v1')"
+                          message: target apiVersion must match its kind
+                      properties:
+                        tenant:
+                          type: string
+                          minLength: 1
+                          maxLength: 63
+                        clusterID:
+                          type: string
+                          minLength: 1
+                          maxLength: 253
+                        apiVersion:
+                          type: string
+                          enum: [apps/v1, v1]
+                        kind:
+                          type: string
+                          enum: [Deployment, Pod, PersistentVolumeClaim]
+                        namespace:
+                          type: string
+                          minLength: 1
+                          maxLength: 63
+                        name:
+                          type: string
+                          minLength: 1
+                          maxLength: 253
+                        uid:
+                          type: string
+                          minLength: 1
+                          maxLength: 128
+                    origin:
+                      type: object
+                      required: [kind, name, uid]
+                      properties:
+                        kind:
+                          type: string
+                          enum: [Incident, ReliabilityReport]
+                        name:
+                          type: string
+                          minLength: 1
+                          maxLength: 253
+                        uid:
+                          type: string
+                          minLength: 1
+                          maxLength: 128
+                    observedAt:
+                      type: string
+                      format: date-time
+                streams:
+                  type: array
+                  minItems: 1
+                  maxItems: 2
+                  x-kubernetes-list-type: set
+                  items:
+                    type: string
+                    enum: [local, pull]

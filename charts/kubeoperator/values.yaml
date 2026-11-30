@@ -1,0 +1,25 @@
+image: ''
+imagePullPolicy: IfNotPresent
+clusterID: ''
+watchNamespace: ''
+replicas: 2
+workers: 2
+retention: 168h
+recheck: 1m
+reportIntervalSeconds: 60
+unavailableFor: 30s
+events:
+  pullEnabled: false
+  ackWindow: 30s
+  quota:
+    enabled: true
+    eventCount: 2048
+    deliveryCount: 4096
+    receiptCount: 2048
+    runbookRunCount: 2048
+resources:
+  requests:
+    cpu: 100m
+    memory: 96Mi
+  limits:
+    memory: 256Mi

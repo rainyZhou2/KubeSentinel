@@ -1,0 +1,89 @@
+{{- $observer := printf "%s-operator" .Release.Name -}}
+{{- $watch := required "watchNamespace is required" .Values.watchNamespace -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $observer }}
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: kubeoperator-observer
+  namespace: {{ $watch }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $observer }}
+  namespace: {{ $watch }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [list]
+  - apiGroups: ['']
+    resources: [pods, persistentvolumeclaims]
+    verbs: [get, list]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [incidents]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [incidents/status]
+    verbs: [update]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [reliabilityreports]
+    resourceNames: [namespace-overview]
+    verbs: [get, list, watch]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [reliabilityreports/status]
+    resourceNames: [namespace-overview]
+    verbs: [update]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [reliabilityevents]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [eventdeliveries]
+    verbs: [get, list, watch, create]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [eventdeliveries/status]
+    verbs: [update]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [eventreceipts]
+    verbs: [get, list, watch]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [reliabilitypolicies]
+    resourceNames: [namespace-policy]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [runbooks]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [runbookruns]
+    verbs: [get, list, watch, create]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [runbookruns/status]
+    verbs: [update]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [kubeoperator-observer]
+    verbs: [get, update]
+  - apiGroups: ['']
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $observer }}
+  namespace: {{ $watch }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $observer }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $observer }}
+    namespace: {{ .Release.Namespace }}
