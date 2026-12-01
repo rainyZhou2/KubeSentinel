@@ -1,0 +1,104 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: scalepolicies.reliability.kubeoperator.io
+spec:
+  group: reliability.kubeoperator.io
+  scope: Namespaced
+  names:
+    plural: scalepolicies
+    singular: scalepolicy
+    kind: ScalePolicy
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          x-kubernetes-validations:
+            - rule: self.metadata.name == 'deployment-scale'
+              message: only deployment-scale is permitted in each namespace
+          properties:
+            spec:
+              type: object
+              required: [clusterID, maxReplicas, maxIncrease]
+              x-kubernetes-validations:
+                - rule: '!self.enabled || (has(self.allowedTargets) && size(self.allowedTargets) > 0)'
+                  message: enabled ScalePolicy requires an explicit target allowlist
+                - rule: self.maxIncrease <= self.maxReplicas
+                  message: maxIncrease must not exceed maxReplicas
+              properties:
+                clusterID:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                allowedTargets:
+                  type: array
+                  maxItems: 128
+                  x-kubernetes-list-type: set
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 253
+                    pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                maxReplicas:
+                  type: integer
+                  format: int32
+                  minimum: 1
+                maxIncrease:
+                  type: integer
+                  format: int32
+                  minimum: 1
+                cooldownSeconds:
+                  type: integer
+                  format: int32
+                  minimum: 0
+                  default: 0
+                enabled:
+                  type: boolean
+                  default: false
+                rollbackTargets:
+                  type: array
+                  maxItems: 128
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [targetName]
+                  items:
+                    type: object
+                    required: [targetName, templateDigest]
+                    properties:
+                      targetName:
+                        type: string
+                        minLength: 1
+                        maxLength: 253
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                      templateDigest:
+                        type: string
+                        pattern: '^[a-f0-9]{64}$'
+                        minLength: 64
+                        maxLength: 64
+                businessSLI:
+                  type: object
+                  required: [windowSeconds, minRequests, maxErrorRateBPS, maxP95Millis]
+                  properties:
+                    windowSeconds:
+                      type: integer
+                      format: int32
+                      minimum: 60
+                      maximum: 600
+                      multipleOf: 30
+                    minRequests:
+                      type: integer
+                      format: int64
+                      minimum: 1
+                    maxErrorRateBPS:
+                      type: integer
+                      format: int32
+                      minimum: 0
+                      maximum: 10000
+                    maxP95Millis:
+                      type: integer
+                      format: int32
+                      minimum: 1

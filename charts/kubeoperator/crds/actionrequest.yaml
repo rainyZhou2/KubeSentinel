@@ -1,0 +1,224 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: actionrequests.reliability.kubeoperator.io
+spec:
+  group: reliability.kubeoperator.io
+  scope: Namespaced
+  names:
+    plural: actionrequests
+    singular: actionrequest
+    kind: ActionRequest
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [clusterID, targetName, targetUID, expectedResourceVersion, replicas, idempotencyKey, expiresAt]
+              x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: ActionRequest spec is immutable
+                - rule: "(has(self.operation) && self.operation == 'DeploymentRollback') ? (self.replicas == 0 && has(self.rollback)) : (self.replicas > 0 && !has(self.rollback))"
+                  message: DeploymentRollback requires replicas 0 and a rollback intent, while scale requires positive replicas and no rollback intent
+              properties:
+                clusterID:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                targetName:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                targetUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                expectedResourceVersion:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                replicas:
+                  type: integer
+                  format: int32
+                  minimum: 0
+                idempotencyKey:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                dryRun:
+                  type: boolean
+                  default: false
+                expiresAt:
+                  type: string
+                  format: date-time
+                operation:
+                  type: string
+                  enum: ['', DeploymentRollback]
+                rollback:
+                  type: object
+                  required: [replicaSetName, replicaSetUID, revision, templateDigest]
+                  properties:
+                    replicaSetName:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                    replicaSetUID:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    revision:
+                      type: integer
+                      format: int64
+                      minimum: 1
+                    templateDigest:
+                      type: string
+                      pattern: '^[a-f0-9]{64}$'
+                      minLength: 64
+                      maxLength: 64
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                epoch:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                applyStartedAt:
+                  type: string
+                  format: date-time
+                finishedAt:
+                  type: string
+                  format: date-time
+                observedReplicas:
+                  type: integer
+                  format: int32
+                  minimum: 0
+                observedResourceVersion:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                resourceVerification:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                businessVerification:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                resolution:
+                  type: object
+                  required: [resolutionUID, claimUID, epoch, observedResourceVersion, auditReference, resolvedAt]
+                  properties:
+                    resolutionUID:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    claimUID:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    epoch:
+                      type: integer
+                      format: int64
+                      minimum: 1
+                    observedResourceVersion:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    auditReference:
+                      type: string
+                      minLength: 1
+                      maxLength: 256
+                    resolvedAt:
+                      type: string
+                      format: date-time
+                businessPolicy:
+                  type: object
+                  required: [windowSeconds, minRequests, maxErrorRateBPS, maxP95Millis]
+                  properties:
+                    windowSeconds:
+                      type: integer
+                      format: int32
+                      minimum: 60
+                      maximum: 600
+                      multipleOf: 30
+                    minRequests:
+                      type: integer
+                      format: int64
+                      minimum: 1
+                    maxErrorRateBPS:
+                      type: integer
+                      format: int32
+                      minimum: 0
+                      maximum: 10000
+                    maxP95Millis:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                businessEvidence:
+                  type: object
+                  properties:
+                    baseline:
+                      type: object
+                      required: [start, end, requests, errorRateBPS, p95Millis]
+                      properties:
+                        start:
+                          type: string
+                          format: date-time
+                        end:
+                          type: string
+                          format: date-time
+                        requests:
+                          type: integer
+                          format: int64
+                          minimum: 0
+                        errorRateBPS:
+                          type: integer
+                          format: int32
+                          minimum: 0
+                          maximum: 10000
+                        p95Millis:
+                          type: integer
+                          format: int32
+                          minimum: 0
+                    postAction:
+                      type: object
+                      required: [start, end, requests, errorRateBPS, p95Millis]
+                      properties:
+                        start:
+                          type: string
+                          format: date-time
+                        end:
+                          type: string
+                          format: date-time
+                        requests:
+                          type: integer
+                          format: int64
+                          minimum: 0
+                        errorRateBPS:
+                          type: integer
+                          format: int32
+                          minimum: 0
+                          maximum: 10000
+                        p95Millis:
+                          type: integer
+                          format: int32
+                          minimum: 0

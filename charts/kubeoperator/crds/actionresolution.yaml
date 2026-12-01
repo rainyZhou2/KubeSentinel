@@ -1,0 +1,63 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: actionresolutions.reliability.kubeoperator.io
+spec:
+  group: reliability.kubeoperator.io
+  scope: Namespaced
+  names:
+    plural: actionresolutions
+    singular: actionresolution
+    kind: ActionResolution
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [requestUID, requestDigest, policyUID, policyGeneration, claimUID, epoch, observedResourceVersion, auditReference, expiresAt]
+              x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: ActionResolution spec is immutable
+              properties:
+                requestUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                requestDigest:
+                  type: string
+                  pattern: '^[a-f0-9]{64}$'
+                  minLength: 64
+                  maxLength: 64
+                policyUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                policyGeneration:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                claimUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                epoch:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                observedResourceVersion:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                auditReference:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                expiresAt:
+                  type: string
+                  format: date-time
