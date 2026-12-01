@@ -17,6 +17,24 @@ events:
     deliveryCount: 4096
     receiptCount: 2048
     runbookRunCount: 2048
+scaleWorker:
+  enabled: false
+  replicas: 2
+  targets: []
+  rollbackTargets: []
+  prometheusURL: ''
+  quota:
+    enabled: true
+    requestCount: 128
+    approvalCount: 256
+    claimCount: 1024
+    resolutionCount: 128
+  resources:
+    requests:
+      cpu: 50m
+      memory: 48Mi
+    limits:
+      memory: 256Mi
 resources:
   requests:
     cpu: 100m

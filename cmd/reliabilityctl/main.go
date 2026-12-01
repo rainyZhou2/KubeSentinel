@@ -45,8 +45,11 @@ func run(ctx context.Context, args []string, output, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "events" {
 		return runEvents(ctx, args[1:], output, stderr)
 	}
+	if len(args) > 0 && args[0] == "action" {
+		return runActions(args[1:], os.Stdin, output, stderr)
+	}
 	if len(args) == 0 || args[0] != "topology" {
-		return errors.New("usage: reliabilityctl topology --cluster-id ID --namespace NS[,NS]")
+		return errors.New("usage: reliabilityctl {topology|events|action} [options]")
 	}
 	flags := flag.NewFlagSet("topology", flag.ContinueOnError)
 	flags.SetOutput(stderr)

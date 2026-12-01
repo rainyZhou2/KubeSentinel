@@ -1,0 +1,288 @@
+{{- $config := .Values.scaleWorker -}}
+{{- if not (kindIs "bool" $config.enabled) -}}
+{{- fail "scaleWorker.enabled must be a boolean" -}}
+{{- end -}}
+{{- if $config.enabled -}}
+{{- $quota := $config.quota -}}
+{{- $worker := printf "%s-scale-worker" .Release.Name -}}
+{{- $watch := required "watchNamespace is required" .Values.watchNamespace -}}
+{{- $targets := $config.targets -}}
+{{- $rollbackTargets := list -}}
+{{- if hasKey $config "rollbackTargets" -}}
+{{- $rollbackTargets = $config.rollbackTargets -}}
+{{- end -}}
+{{- $prometheusURL := "" -}}
+{{- if hasKey $config "prometheusURL" -}}
+{{- $prometheusURL = $config.prometheusURL -}}
+{{- end -}}
+{{- if not (kindIs "slice" $targets) -}}
+{{- fail "scaleWorker.targets must be a list of Deployment names" -}}
+{{- end -}}
+{{- if eq (len $targets) 0 -}}
+{{- fail "scaleWorker.targets is required when scaleWorker is enabled" -}}
+{{- end -}}
+{{- if or (gt (len $targets) 32) (ne (len $targets) (len (uniq $targets))) -}}
+{{- fail "scaleWorker.targets must contain at most 32 unique Deployment names" -}}
+{{- end -}}
+{{- range $target := $targets -}}
+{{- if not (kindIs "string" $target) -}}
+{{- fail "scaleWorker.targets must contain valid Deployment names" -}}
+{{- end -}}
+{{- if or (gt (len $target) 253) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $target)) -}}
+{{- fail "scaleWorker.targets must contain valid Deployment names" -}}
+{{- end -}}
+{{- end -}}
+{{- if not (kindIs "slice" $rollbackTargets) -}}
+{{- fail "scaleWorker.rollbackTargets must be a list of Deployment names" -}}
+{{- end -}}
+{{- if ne (len $rollbackTargets) (len (uniq $rollbackTargets)) -}}
+{{- fail "scaleWorker.rollbackTargets must contain unique Deployment names" -}}
+{{- end -}}
+{{- range $target := $rollbackTargets -}}
+{{- if not (and (kindIs "string" $target) (has $target $targets)) -}}
+{{- fail "scaleWorker.rollbackTargets must be a subset of scaleWorker.targets" -}}
+{{- end -}}
+{{- end -}}
+{{- if not (kindIs "string" $prometheusURL) -}}
+{{- fail "scaleWorker.prometheusURL must be a string" -}}
+{{- end -}}
+{{- if lt (int $config.replicas) 1 -}}
+{{- fail "scaleWorker.replicas must be positive when scaleWorker is enabled" -}}
+{{- end -}}
+{{- $labels := dict "app.kubernetes.io/name" "kubeoperator-scale-worker" "app.kubernetes.io/instance" .Release.Name -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $worker | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $worker | quote }}
+  namespace: {{ $watch | quote }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames:
+      {{- toYaml $targets | nindent 6 }}
+    verbs: [get]
+  {{- if $rollbackTargets }}
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames:
+      {{- toYaml $rollbackTargets | nindent 6 }}
+    verbs: [patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get]
+  {{- end }}
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    resourceNames:
+      {{- toYaml $targets | nindent 6 }}
+    verbs: [get, update]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [list]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionrequests, actionresolutions]
+    verbs: [get, list, watch]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionapprovals]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [scalepolicies]
+    resourceNames: [deployment-scale]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [scaleclaims]
+    verbs: [get, create]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionrequests/status, scaleclaims/status]
+    verbs: [update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $worker | quote }}
+  namespace: {{ $watch | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $worker | quote }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $worker | quote }}
+    namespace: {{ .Release.Namespace | quote }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-action-submitter" .Release.Name | quote }}
+  namespace: {{ $watch | quote }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames:
+      {{- toYaml $targets | nindent 6 }}
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionrequests]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-action-approver" .Release.Name | quote }}
+  namespace: {{ $watch | quote }}
+rules:
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionrequests]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [scalepolicies]
+    resourceNames: [deployment-scale]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionapprovals]
+    verbs: [get, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-action-resolver" .Release.Name | quote }}
+  namespace: {{ $watch | quote }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames:
+      {{- toYaml $targets | nindent 6 }}
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionrequests, scaleclaims]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [scalepolicies]
+    resourceNames: [deployment-scale]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionresolutions]
+    verbs: [get, create, delete]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $worker | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  replicas: {{ $config.replicas }}
+  selector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- toYaml $labels | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $worker | quote }}
+      terminationGracePeriodSeconds: 25
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              {{- toYaml $labels | nindent 14 }}
+      containers:
+        - name: scale-worker
+          image: {{ required "image is required" .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: [/scale-worker]
+          args:
+            - {{ printf "--namespace=%s" $watch | quote }}
+            - {{ printf "--cluster-id=%s" (required "clusterID is required" .Values.clusterID) | quote }}
+            {{- range $target := $targets }}
+            - {{ printf "--target=%s" $target | quote }}
+            {{- end }}
+            {{- range $target := $rollbackTargets }}
+            - {{ printf "--rollback-target=%s" $target | quote }}
+            {{- end }}
+            {{- if $prometheusURL }}
+            - {{ printf "--prometheus-url=%s" $prometheusURL | quote }}
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $config.resources | nindent 12 }}
+          ports:
+            - name: health
+              containerPort: 8081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $worker | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+  policyTypes: [Ingress]
+{{- if ge (int $config.replicas) 2 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $worker | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+{{- end }}
+{{- if $quota.enabled }}
+{{- $resolutionCount := 128 }}
+{{- if hasKey $quota "resolutionCount" }}
+{{- $resolutionCount = int $quota.resolutionCount }}
+{{- end }}
+{{- if or (lt (int $quota.requestCount) 1) (lt (int $quota.approvalCount) 1) (lt (int $quota.claimCount) 1) (lt $resolutionCount 1) }}
+{{- fail "scaleWorker.quota counts must be positive" }}
+{{- end }}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ printf "%s-scale-state" .Release.Name | quote }}
+  namespace: {{ $watch | quote }}
+spec:
+  hard:
+    count/actionrequests.reliability.kubeoperator.io: {{ $quota.requestCount | quote }}
+    count/actionapprovals.reliability.kubeoperator.io: {{ $quota.approvalCount | quote }}
+    count/scaleclaims.reliability.kubeoperator.io: {{ $quota.claimCount | quote }}
+    count/actionresolutions.reliability.kubeoperator.io: {{ $resolutionCount | quote }}
+{{- end }}
+{{- end }}
