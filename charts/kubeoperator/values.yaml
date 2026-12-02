@@ -17,6 +17,17 @@ events:
     deliveryCount: 4096
     receiptCount: 2048
     runbookRunCount: 2048
+query:
+  enabled: false
+  replicas: 2
+  tlsSecret: ''
+  resources:
+    requests:
+      cpu: 50m
+      memory: 48Mi
+    limits:
+      cpu: '1'
+      memory: 256Mi
 scaleWorker:
   enabled: false
   replicas: 2

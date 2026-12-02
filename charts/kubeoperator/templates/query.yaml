@@ -1,0 +1,186 @@
+{{- $config := .Values.query -}}
+{{- if and (hasKey .Values "query") (not (kindIs "map" $config)) -}}
+{{- fail "query must be a map" -}}
+{{- end -}}
+{{- $enabled := dig "enabled" false ($config | default dict) -}}
+{{- if not (kindIs "bool" $enabled) -}}
+{{- fail "query.enabled must be a boolean" -}}
+{{- end -}}
+{{- if $enabled -}}
+{{- $name := printf "%s-query" .Release.Name -}}
+{{- if not (regexMatch "^[a-z][-a-z0-9]*$" $name) -}}
+{{- fail "query requires a release name that starts with a letter and contains only lowercase letters, numbers, and hyphens" -}}
+{{- end -}}
+{{- $watch := required "watchNamespace is required" .Values.watchNamespace -}}
+{{- $tlsSecret := required "query.tlsSecret is required when query is enabled" $config.tlsSecret -}}
+{{- if or (not (kindIs "string" $tlsSecret)) (gt (len $tlsSecret) 253) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $tlsSecret)) -}}
+{{- fail "query.tlsSecret must be a valid Kubernetes Secret name" -}}
+{{- end -}}
+{{- if or (not (regexMatch "^[1-9][0-9]*$" (printf "%v" $config.replicas))) (gt (int64 $config.replicas) 2147483647) -}}
+{{- fail "query.replicas must be a positive integer when query is enabled" -}}
+{{- end -}}
+{{- $labels := dict "app.kubernetes.io/name" "kubeoperator-query" "app.kubernetes.io/instance" .Release.Name -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-reader" $name | quote }}
+  namespace: {{ $watch | quote }}
+rules:
+  - apiGroups: ['']
+    resources: [pods, persistentvolumeclaims, services]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [replicasets, statefulsets, daemonsets]
+    verbs: [list]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [list]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [incidents]
+    verbs: [get, list]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [reliabilityevents]
+    verbs: [list]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionrequests]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [reliabilityreports]
+    resourceNames: [namespace-overview]
+    verbs: [get]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  replicas: {{ $config.replicas }}
+  selector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- toYaml $labels | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name | quote }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 25
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              {{- toYaml $labels | nindent 14 }}
+      containers:
+        - name: query-server
+          image: {{ required "image is required" .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: [/query-server]
+          args:
+            - {{ printf "--namespace=%s" $watch | quote }}
+            - {{ printf "--cluster-id=%s" (required "clusterID is required" .Values.clusterID) | quote }}
+            - "--listen=:8443"
+            - "--tls-cert-file=/var/run/query-tls/tls.crt"
+            - "--tls-key-file=/var/run/query-tls/tls.key"
+            - "--kube-ca-file=/var/run/query-kube/ca.crt"
+          ports:
+            - name: https
+              containerPort: 8443
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              scheme: HTTPS
+              port: https
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              scheme: HTTPS
+              port: https
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $config.resources | nindent 12 }}
+          volumeMounts:
+            - name: tls
+              mountPath: /var/run/query-tls
+              readOnly: true
+            - name: kube-ca
+              mountPath: /var/run/query-kube
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ $tlsSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        - name: kube-ca
+          configMap:
+            name: kube-root-ca.crt
+            items:
+              - key: ca.crt
+                path: ca.crt
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- toYaml $labels | nindent 4 }}
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+{{- if ge (int $config.replicas) 2 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+{{- end }}
+{{- end }}

@@ -46,6 +46,7 @@ values.secret*.yml
 /operator
 /reliabilityctl
 /scale-worker
+/query-server
 /coverage/
 /coverage.out
 /test-results/

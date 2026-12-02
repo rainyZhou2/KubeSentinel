@@ -6,12 +6,13 @@ COPY api ./api
 COPY cmd ./cmd
 COPY internal ./internal
 COPY plugins ./plugins
-RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /bin/ ./cmd/operator ./cmd/reliabilityctl ./cmd/scale-worker
+RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /bin/ ./cmd/operator ./cmd/reliabilityctl ./cmd/scale-worker ./cmd/query-server
 
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /bin/operator /operator
 COPY --from=build /bin/reliabilityctl /reliabilityctl
 COPY --from=build /bin/scale-worker /scale-worker
+COPY --from=build /bin/query-server /query-server
 USER 65532:65532
 ENTRYPOINT ["/operator"]

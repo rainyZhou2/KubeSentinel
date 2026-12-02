@@ -1,0 +1,1421 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "KubeOperator Reliability Query API",
+    "version": "v1",
+    "description": "Namespaced, read-only queries for Kubernetes reliability observations and existing Operator records. Discovery endpoints are public. Data access uses the caller's Kubernetes bearer token."
+  },
+  "paths": {
+    "/v1/capabilities": {
+      "get": {
+        "operationId": "getCapabilities",
+        "summary": "Discover supported query capabilities",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          }
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "getOpenAPI",
+        "summary": "Fetch this OpenAPI document",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          }
+        }
+      }
+    },
+    "/v1/resources": {
+      "get": {
+        "operationId": "listResources",
+        "summary": "List observed Deployments",
+        "security": [
+          {
+            "kubernetesBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          },
+          "410": {
+            "$ref": "#/components/responses/cursor_expired"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
+    "/v1/resources/{name}": {
+      "get": {
+        "operationId": "getResource",
+        "summary": "Read an observed Deployment",
+        "security": [
+          {
+            "kubernetesBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          },
+          {
+            "$ref": "#/components/parameters/Name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deployment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
+    "/v1/topology/query": {
+      "post": {
+        "operationId": "queryTopology",
+        "summary": "Read the namespace topology",
+        "security": [
+          {
+            "kubernetesBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopologyRequest"
+              }
+            }
+          },
+          "description": "One JSON object. Maximum 4096 bytes."
+        },
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topology"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          },
+          "413": {
+            "$ref": "#/components/responses/request_too_large"
+          },
+          "415": {
+            "$ref": "#/components/responses/unsupported_media_type"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
+    "/v1/incidents": {
+      "get": {
+        "operationId": "listIncidents",
+        "summary": "List recorded incidents",
+        "security": [
+          {
+            "kubernetesBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          },
+          "410": {
+            "$ref": "#/components/responses/cursor_expired"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
+    "/v1/incidents/{id}": {
+      "get": {
+        "operationId": "getIncident",
+        "summary": "Read a recorded incident",
+        "security": [
+          {
+            "kubernetesBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          },
+          {
+            "$ref": "#/components/parameters/ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Incident"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
+    "/v1/rca/analyze": {
+      "post": {
+        "operationId": "analyzeIncident",
+        "summary": "Read the latest recorded incident analysis",
+        "security": [
+          {
+            "kubernetesBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisRequest"
+              }
+            }
+          },
+          "description": "One JSON object. Maximum 4096 bytes."
+        },
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          },
+          "413": {
+            "$ref": "#/components/responses/request_too_large"
+          },
+          "415": {
+            "$ref": "#/components/responses/unsupported_media_type"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "List persisted reliability events",
+        "security": [
+          {
+            "kubernetesBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          },
+          "410": {
+            "$ref": "#/components/responses/cursor_expired"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
+    "/v1/actions/{id}": {
+      "get": {
+        "operationId": "getAction",
+        "summary": "Read a recorded action and its verification status",
+        "security": [
+          {
+            "kubernetesBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          },
+          {
+            "$ref": "#/components/parameters/ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
+    "/v1/report": {
+      "get": {
+        "operationId": "getReport",
+        "summary": "Read the latest stored namespace reliability report",
+        "security": [
+          {
+            "kubernetesBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "405": {
+            "$ref": "#/components/responses/method_not_allowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "kubernetesBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Kubernetes credential for the querying caller. Maximum 8192 bytes."
+      }
+    },
+    "parameters": {
+      "Namespace": {
+        "name": "namespace",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/NamespaceName"
+        }
+      },
+      "Name": {
+        "name": "name",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/ObjectName"
+        }
+      },
+      "ID": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/ObjectName"
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 25
+        }
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Opaque continuation token returned by the same collection. Maximum 4096 bytes."
+        }
+      }
+    },
+    "responses": {
+      "invalid_request": {
+        "description": "invalid_request: Invalid request parameters or body.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "unauthorized": {
+        "description": "unauthorized: Caller credentials are missing or invalid.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "forbidden": {
+        "description": "forbidden: The namespace is outside the configured query scope or the caller lacks the required Kubernetes permissions.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "not_found": {
+        "description": "not_found: The requested record is absent from the configured namespace and cluster.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "method_not_allowed": {
+        "description": "method_not_allowed: The request method is unsupported for this path.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "cursor_expired": {
+        "description": "cursor_expired: The Kubernetes continuation token expired. Restart from the first page.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "request_too_large": {
+        "description": "request_too_large: The request exceeds the accepted size.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "unsupported_media_type": {
+        "description": "unsupported_media_type: The request body must use application/json.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "rate_limited": {
+        "description": "rate_limited: The Query API or Kubernetes API is throttling requests.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "internal": {
+        "description": "internal: An internal error prevented the query.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "unavailable": {
+        "description": "unavailable: The Query API could not access the data source.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "NamespaceName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 63,
+        "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+        "description": "Explicit Kubernetes namespace served by this Query API."
+      },
+      "ObjectName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253,
+        "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+      },
+      "Ref": {
+        "type": "object",
+        "required": [
+          "kind",
+          "namespace",
+          "name",
+          "uid",
+          "tenant",
+          "clusterId"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "tenant": {
+            "type": "string",
+            "description": "Tenant identity, equal to the namespace in this API."
+          },
+          "clusterId": {
+            "type": "string",
+            "description": "Stable cluster identity."
+          }
+        }
+      },
+      "Coverage": {
+        "type": "object",
+        "required": [
+          "kind",
+          "quality",
+          "resourceVersion"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string",
+            "description": "Observation quality. Missing evidence is represented as Unknown."
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "Deployment": {
+        "type": "object",
+        "required": [
+          "target",
+          "desiredReplicas",
+          "availableReplicas",
+          "generation",
+          "observedGeneration",
+          "resourceVersion"
+        ],
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "desiredReplicas": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "availableReplicas": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "generation": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "observedGeneration": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "DeploymentPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "resourceVersion"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Deployment"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Opaque continuation token. When absent, the page is the last one."
+          },
+          "resourceVersion": {
+            "type": "string",
+            "description": "Resource version of the source collection snapshot."
+          }
+        }
+      },
+      "Incident": {
+        "type": "object",
+        "required": [
+          "id",
+          "target",
+          "phase",
+          "occurrences",
+          "openedAt",
+          "rule"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "occurrences": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "resourceVersion"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Incident"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Opaque continuation token. When absent, the page is the last one."
+          },
+          "resourceVersion": {
+            "type": "string",
+            "description": "Resource version of the source collection snapshot."
+          }
+        }
+      },
+      "Analysis": {
+        "type": "object",
+        "required": [
+          "incidentId",
+          "occurrence",
+          "quality",
+          "ruleVersion",
+          "conclusion",
+          "candidates"
+        ],
+        "properties": {
+          "incidentId": {
+            "type": "string"
+          },
+          "occurrence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "ruleVersion": {
+            "type": "string"
+          },
+          "conclusion": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          }
+        }
+      },
+      "Candidate": {
+        "type": "object",
+        "required": [
+          "code",
+          "observedSupport",
+          "supportingPods",
+          "counterEvidencePods"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "observedSupport": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "supportingPods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterEvidencePods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "rule",
+          "ruleVersion",
+          "fingerprint",
+          "target",
+          "occurredAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "ruleVersion": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EventPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "resourceVersion"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Opaque continuation token. When absent, the page is the last one."
+          },
+          "resourceVersion": {
+            "type": "string",
+            "description": "Resource version of the source collection snapshot."
+          }
+        }
+      },
+      "Action": {
+        "type": "object",
+        "required": [
+          "id",
+          "operation",
+          "phase",
+          "reason",
+          "resourceVerification",
+          "businessVerification",
+          "target",
+          "resolved"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resourceVerification": {
+            "type": "string",
+            "description": "Observed resource operation result."
+          },
+          "businessVerification": {
+            "type": "string",
+            "description": "Independent business recovery result."
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "clusterId",
+          "ruleVersion",
+          "coverage",
+          "faults",
+          "risks",
+          "truncated"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "clusterId": {
+            "type": "string"
+          },
+          "ruleVersion": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Coverage"
+            }
+          },
+          "faults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            }
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Finding": {
+        "type": "object",
+        "required": [
+          "code",
+          "target"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "observedSince": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Topology": {
+        "type": "object",
+        "required": [
+          "clusterId",
+          "namespace",
+          "startedAt",
+          "observedAt",
+          "coverage",
+          "nodes",
+          "edges",
+          "unresolved",
+          "truncated"
+        ],
+        "properties": {
+          "clusterId": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Coverage"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            }
+          },
+          "unresolved": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Edge": {
+        "type": "object",
+        "required": [
+          "type",
+          "from",
+          "to",
+          "source"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "to": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "source": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Readiness, when known for this relationship."
+          }
+        }
+      },
+      "Reference": {
+        "type": "object",
+        "required": [
+          "from",
+          "targetKind",
+          "targetName",
+          "source"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "targetKind": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "TopologyRequest": {
+        "type": "object",
+        "required": [
+          "namespace"
+        ],
+        "properties": {
+          "namespace": {
+            "$ref": "#/components/schemas/NamespaceName"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnalysisRequest": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "incidentId"
+        ],
+        "properties": {
+          "namespace": {
+            "$ref": "#/components/schemas/NamespaceName"
+          },
+          "incidentId": {
+            "$ref": "#/components/schemas/ObjectName"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Capabilities": {
+        "type": "object",
+        "required": [
+          "apiVersion",
+          "mode",
+          "clusterId",
+          "openapi",
+          "operations"
+        ],
+        "properties": {
+          "apiVersion": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "clusterId": {
+            "type": "string"
+          },
+          "openapi": {
+            "type": "string",
+            "description": "Path of the OpenAPI document."
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          }
+        }
+      },
+      "Capability": {
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "method",
+          "path",
+          "risk",
+          "permissions",
+          "dryRun",
+          "inspect"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "risk": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "inspect": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "requestId",
+          "retryable"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_request",
+              "unauthorized",
+              "forbidden",
+              "not_found",
+              "method_not_allowed",
+              "cursor_expired",
+              "request_too_large",
+              "unsupported_media_type",
+              "rate_limited",
+              "internal",
+              "unavailable"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

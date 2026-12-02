@@ -24,10 +24,15 @@ kube() {
 
 cleanup() {
   code="$?"
+  if [[ -n "${query_forward:-}" ]]; then
+    kill "$query_forward" 2>/dev/null || true
+    wait "$query_forward" 2>/dev/null || true
+  fi
   if (( code != 0 )); then
     kube -n reliability-system get pods -o wide >&2 || true
     kube -n reliability-system logs -l app.kubernetes.io/name=kubeoperator --tail=80 --prefix >&2 || true
     kube -n reliability-system logs -l app.kubernetes.io/name=kubeoperator-scale-worker --tail=80 --prefix >&2 || true
+    kube -n reliability-system logs -l app.kubernetes.io/name=kubeoperator-query --tail=40 --prefix >&2 || true
     kube -n workloads get deployments,pods,pvc,incidents.reliability.kubeoperator.io,reliabilityreports.reliability.kubeoperator.io >&2 || true
     kube -n workloads get actionrequests,scaleclaims -o wide >&2 || true
     kube -n workloads get reliabilityreports.reliability.kubeoperator.io namespace-overview -o yaml >&2 || true
@@ -72,13 +77,17 @@ fi
 go build -o "$state/reliabilityctl" ./cmd/reliabilityctl
 kube create namespace workloads
 kube create namespace outside
+kube create namespace reliability-system
+source "$root/test/e2e/query.sh"
+install_query_certificate
 kube apply -f charts/kubeoperator/crds/
 kube wait --for=condition=Established --timeout=45s -f charts/kubeoperator/crds/
 helm upgrade --install kubeoperator charts/kubeoperator --kube-context "kind-$cluster" --namespace reliability-system \
   --create-namespace --set-string "image=$image" --set-string imagePullPolicy=Never --set-string clusterID=kind-e2e \
   --set-string watchNamespace=workloads --set reportIntervalSeconds=30 --set events.pullEnabled=true --set-string events.ackWindow=3s --set-string unavailableFor=8s --set-string recheck=5s \
   --set scaleWorker.enabled=true --set-string 'scaleWorker.targets[0]=scale-fixture' \
-  --set-string 'scaleWorker.rollbackTargets[0]=scale-fixture' --set-string 'scaleWorker.prometheusURL=http://recovery-prometheus.reliability-system.svc:9090' --wait --timeout 2m
+  --set-string 'scaleWorker.rollbackTargets[0]=scale-fixture' --set-string 'scaleWorker.prometheusURL=http://recovery-prometheus.reliability-system.svc:9090' \
+  --set query.enabled=true --set-string query.tlsSecret=query-serving-tls --wait --timeout 2m
 kube -n reliability-system get pods -l app.kubernetes.io/name=kubeoperator -o json |
   jq -e '[.items[].spec.nodeName] | unique | length == 2' >/dev/null
 
@@ -360,5 +369,6 @@ printf 'Kind passed: scoped RBAC, availability detection, recovery, recurrence, 
 
 source "$root/test/e2e/scale.sh"
 verify_guarded_scale
+verify_readonly_query
 source "$root/test/e2e/action-recovery.sh"
 verify_action_recovery
