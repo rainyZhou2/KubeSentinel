@@ -28,6 +28,8 @@ spec:
                   message: ActionRequest spec is immutable
                 - rule: "(has(self.operation) && self.operation == 'DeploymentRollback') ? (self.replicas == 0 && has(self.rollback)) : (self.replicas > 0 && !has(self.rollback))"
                   message: DeploymentRollback requires replicas 0 and a rollback intent, while scale requires positive replicas and no rollback intent
+                - rule: "!has(self.runbook) || ((!has(self.dryRun) || !self.dryRun) && (!has(self.runbook.expectedTemplateDigest) || (has(self.operation) && self.operation == 'DeploymentRollback')) && (self.runbook.slot != 'Compensation' || has(self.runbook.expectedTemplateDigest)))"
+                  message: a Runbook request is live and compensation requires a rollback template fence
               properties:
                 clusterID:
                   type: string
@@ -86,6 +88,27 @@ spec:
                       pattern: '^[a-f0-9]{64}$'
                       minLength: 64
                       maxLength: 64
+                runbook:
+                  type: object
+                  required: [name, uid, slot]
+                  properties:
+                    name:
+                      type: string
+                      pattern: '^run-[a-f0-9]{40}$'
+                      minLength: 44
+                      maxLength: 44
+                    uid:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    slot:
+                      type: string
+                      enum: [Primary, Compensation]
+                    expectedTemplateDigest:
+                      type: string
+                      pattern: '^[a-f0-9]{64}$'
+                      minLength: 64
+                      maxLength: 64
             status:
               type: object
               properties:
@@ -101,6 +124,10 @@ spec:
                   type: integer
                   format: int64
                   minimum: 1
+                claimUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
                 applyStartedAt:
                   type: string
                   format: date-time
@@ -123,6 +150,9 @@ spec:
                   type: string
                   minLength: 1
                   maxLength: 64
+                resourceVerifiedAt:
+                  type: string
+                  format: date-time
                 resolution:
                   type: object
                   required: [resolutionUID, claimUID, epoch, observedResourceVersion, auditReference, resolvedAt]

@@ -41,6 +41,7 @@ type RunbookStep string
 const (
 	InspectTarget  RunbookStep = "InspectTarget"
 	VerifyResource RunbookStep = "VerifyResource"
+	ExecuteAction  RunbookStep = "ExecuteAction"
 )
 
 type Runbook struct {
@@ -56,9 +57,17 @@ type RunbookList struct {
 }
 
 type RunbookSpec struct {
-	Version         string        `json:"version"`
-	DeadlineSeconds int32         `json:"deadlineSeconds"`
-	Steps           []RunbookStep `json:"steps"`
+	Version         string             `json:"version"`
+	DeadlineSeconds int32              `json:"deadlineSeconds"`
+	Steps           []RunbookStep      `json:"steps"`
+	Remediation     *RunbookActionPlan `json:"remediation,omitempty"`
+}
+
+type RunbookActionPlan struct {
+	TargetName   string          `json:"targetName"`
+	Replicas     int32           `json:"replicas,omitempty"`
+	Rollback     *RollbackIntent `json:"rollback,omitempty"`
+	Compensation *RollbackIntent `json:"compensation,omitempty"`
 }
 
 type RunbookRun struct {
@@ -87,6 +96,7 @@ type RunbookRunSpec struct {
 	Template         RunbookTemplateVersion `json:"template"`
 	DeadlineSeconds  int32                  `json:"deadlineSeconds"`
 	Steps            []RunbookStep          `json:"steps"`
+	Remediation      *RunbookActionPlan     `json:"remediation,omitempty"`
 }
 
 type RunbookObjectVersion struct {
@@ -104,12 +114,15 @@ type RunbookTemplateVersion struct {
 type RunbookPhase string
 
 const (
-	RunbookPending            RunbookPhase = "Pending"
-	RunbookRunning            RunbookPhase = "Running"
-	RunbookWaitingObservation RunbookPhase = "WaitingObservation"
-	RunbookSucceeded          RunbookPhase = "Succeeded"
-	RunbookFailed             RunbookPhase = "Failed"
-	RunbookManualReview       RunbookPhase = "ManualReview"
+	RunbookPending             RunbookPhase = "Pending"
+	RunbookRunning             RunbookPhase = "Running"
+	RunbookWaitingObservation  RunbookPhase = "WaitingObservation"
+	RunbookWaitingApproval     RunbookPhase = "WaitingApproval"
+	RunbookWaitingVerification RunbookPhase = "WaitingVerification"
+	RunbookCompensated         RunbookPhase = "Compensated"
+	RunbookSucceeded           RunbookPhase = "Succeeded"
+	RunbookFailed              RunbookPhase = "Failed"
+	RunbookManualReview        RunbookPhase = "ManualReview"
 )
 
 type TargetState string
@@ -137,16 +150,28 @@ type RunbookStepResult struct {
 }
 
 type RunbookRunStatus struct {
-	Phase                RunbookPhase        `json:"phase,omitempty"`
-	Reason               string              `json:"reason,omitempty"`
-	NextStep             int32               `json:"nextStep,omitempty"`
-	StartedAt            *metav1.Time        `json:"startedAt,omitempty"`
-	FinishedAt           *metav1.Time        `json:"finishedAt,omitempty"`
-	NextAttemptAt        *metav1.Time        `json:"nextAttemptAt,omitempty"`
-	Results              []RunbookStepResult `json:"results,omitempty"`
-	LastAttempt          *RunbookStepResult  `json:"lastAttempt,omitempty"`
-	BusinessVerification TargetState         `json:"businessVerification,omitempty"`
-	Conditions           []metav1.Condition  `json:"conditions,omitempty"`
+	Phase                RunbookPhase         `json:"phase,omitempty"`
+	Reason               string               `json:"reason,omitempty"`
+	NextStep             int32                `json:"nextStep,omitempty"`
+	StartedAt            *metav1.Time         `json:"startedAt,omitempty"`
+	FinishedAt           *metav1.Time         `json:"finishedAt,omitempty"`
+	NextAttemptAt        *metav1.Time         `json:"nextAttemptAt,omitempty"`
+	Results              []RunbookStepResult  `json:"results,omitempty"`
+	LastAttempt          *RunbookStepResult   `json:"lastAttempt,omitempty"`
+	BusinessVerification TargetState          `json:"businessVerification,omitempty"`
+	Action               *RunbookActionStatus `json:"action,omitempty"`
+	Compensation         *RunbookActionStatus `json:"compensation,omitempty"`
+	Conditions           []metav1.Condition   `json:"conditions,omitempty"`
+}
+
+type RunbookActionStatus struct {
+	Name                    string    `json:"name"`
+	UID                     types.UID `json:"uid,omitempty"`
+	ExpectedResourceVersion string    `json:"expectedResourceVersion"`
+	Phase                   string    `json:"phase,omitempty"`
+	Reason                  string    `json:"reason,omitempty"`
+	ResourceVerification    string    `json:"resourceVerification,omitempty"`
+	BusinessVerification    string    `json:"businessVerification,omitempty"`
 }
 
 func AddRunbookToScheme(scheme *runtime.Scheme) error {
@@ -198,6 +223,7 @@ func (in *Runbook) DeepCopy() *Runbook {
 	*out = *in
 	in.ObjectMeta.DeepCopyInto(&out.ObjectMeta)
 	out.Spec.Steps = slices.Clone(in.Spec.Steps)
+	out.Spec.Remediation = in.Spec.Remediation.DeepCopy()
 	return out
 }
 
@@ -232,16 +258,41 @@ func (in *RunbookRun) DeepCopy() *RunbookRun {
 	*out = *in
 	in.ObjectMeta.DeepCopyInto(&out.ObjectMeta)
 	out.Spec.Steps = slices.Clone(in.Spec.Steps)
+	out.Spec.Remediation = in.Spec.Remediation.DeepCopy()
 	out.Status.StartedAt = in.Status.StartedAt.DeepCopy()
 	out.Status.FinishedAt = in.Status.FinishedAt.DeepCopy()
 	out.Status.NextAttemptAt = in.Status.NextAttemptAt.DeepCopy()
 	out.Status.Results = slices.Clone(in.Status.Results)
 	out.Status.Conditions = slices.Clone(in.Status.Conditions)
+	if in.Status.Action != nil {
+		action := *in.Status.Action
+		out.Status.Action = &action
+	}
+	if in.Status.Compensation != nil {
+		compensation := *in.Status.Compensation
+		out.Status.Compensation = &compensation
+	}
 	if in.Status.LastAttempt != nil {
 		last := *in.Status.LastAttempt
 		out.Status.LastAttempt = &last
 	}
 	return out
+}
+
+func (in *RunbookActionPlan) DeepCopy() *RunbookActionPlan {
+	if in == nil {
+		return nil
+	}
+	out := *in
+	if in.Rollback != nil {
+		rollback := *in.Rollback
+		out.Rollback = &rollback
+	}
+	if in.Compensation != nil {
+		compensation := *in.Compensation
+		out.Compensation = &compensation
+	}
+	return &out
 }
 
 func (in *RunbookRun) DeepCopyObject() runtime.Object {

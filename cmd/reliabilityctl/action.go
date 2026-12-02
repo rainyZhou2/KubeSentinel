@@ -81,7 +81,7 @@ func runActions(args []string, input io.Reader, output, stderr io.Writer) error 
 		}
 		if request.APIVersion != api.GroupVersion.String() || request.Kind != "ActionRequest" ||
 			request.Namespace == "" || request.Name == "" || request.Spec.IdempotencyKey == "" || request.Spec.ClusterID == "" ||
-			request.Name != action.RequestName(request.Namespace, request.Spec.ClusterID, request.Spec.IdempotencyKey) {
+			request.Name != action.NameForSpec(request.Namespace, request.Spec) {
 			return errors.New("provide an ActionRequest with its canonical name and namespace")
 		}
 		digest, err := action.Digest(&request)

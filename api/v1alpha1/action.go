@@ -28,16 +28,31 @@ type ActionRequestList struct {
 }
 
 type ActionRequestSpec struct {
-	ClusterID               string          `json:"clusterID"`
-	TargetName              string          `json:"targetName"`
-	TargetUID               types.UID       `json:"targetUID"`
-	ExpectedResourceVersion string          `json:"expectedResourceVersion"`
-	Replicas                int32           `json:"replicas"`
-	IdempotencyKey          string          `json:"idempotencyKey"`
-	DryRun                  bool            `json:"dryRun"`
-	ExpiresAt               metav1.Time     `json:"expiresAt"`
-	Operation               string          `json:"operation,omitempty"`
-	Rollback                *RollbackIntent `json:"rollback,omitempty"`
+	ClusterID               string            `json:"clusterID"`
+	TargetName              string            `json:"targetName"`
+	TargetUID               types.UID         `json:"targetUID"`
+	ExpectedResourceVersion string            `json:"expectedResourceVersion"`
+	Replicas                int32             `json:"replicas"`
+	IdempotencyKey          string            `json:"idempotencyKey"`
+	DryRun                  bool              `json:"dryRun"`
+	ExpiresAt               metav1.Time       `json:"expiresAt"`
+	Operation               string            `json:"operation,omitempty"`
+	Rollback                *RollbackIntent   `json:"rollback,omitempty"`
+	Runbook                 *RunbookActionRef `json:"runbook,omitempty"`
+}
+
+type RunbookActionSlot string
+
+const (
+	RunbookPrimaryAction RunbookActionSlot = "Primary"
+	RunbookCompensation  RunbookActionSlot = "Compensation"
+)
+
+type RunbookActionRef struct {
+	Name                   string            `json:"name"`
+	UID                    types.UID         `json:"uid"`
+	Slot                   RunbookActionSlot `json:"slot"`
+	ExpectedTemplateDigest string            `json:"expectedTemplateDigest,omitempty"`
 }
 
 type RollbackIntent struct {
@@ -51,11 +66,13 @@ type ActionRequestStatus struct {
 	Phase                   string                  `json:"phase,omitempty"`
 	Reason                  string                  `json:"reason,omitempty"`
 	Epoch                   int64                   `json:"epoch,omitempty"`
+	ClaimUID                types.UID               `json:"claimUID,omitempty"`
 	ApplyStartedAt          *metav1.Time            `json:"applyStartedAt,omitempty"`
 	FinishedAt              *metav1.Time            `json:"finishedAt,omitempty"`
 	ObservedReplicas        *int32                  `json:"observedReplicas,omitempty"`
 	ObservedResourceVersion string                  `json:"observedResourceVersion,omitempty"`
 	ResourceVerification    string                  `json:"resourceVerification,omitempty"`
+	ResourceVerifiedAt      *metav1.Time            `json:"resourceVerifiedAt,omitempty"`
 	BusinessVerification    string                  `json:"businessVerification,omitempty"`
 	Resolution              *ActionResolutionRecord `json:"resolution,omitempty"`
 	BusinessPolicy          *BusinessSLIPolicy      `json:"businessPolicy,omitempty"`
@@ -153,8 +170,13 @@ func (in *ActionRequest) DeepCopy() *ActionRequest {
 		rollback := *in.Spec.Rollback
 		out.Spec.Rollback = &rollback
 	}
+	if in.Spec.Runbook != nil {
+		runbook := *in.Spec.Runbook
+		out.Spec.Runbook = &runbook
+	}
 	out.Status.ApplyStartedAt = in.Status.ApplyStartedAt.DeepCopy()
 	out.Status.FinishedAt = in.Status.FinishedAt.DeepCopy()
+	out.Status.ResourceVerifiedAt = in.Status.ResourceVerifiedAt.DeepCopy()
 	if in.Status.ObservedReplicas != nil {
 		replicas := *in.Status.ObservedReplicas
 		out.Status.ObservedReplicas = &replicas

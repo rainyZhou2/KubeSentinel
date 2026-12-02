@@ -79,6 +79,11 @@ func newManager(kube *rest.Config, config options, managerConfig ctrl.Options) (
 	if err := api.AddRunbookToScheme(scheme); err != nil {
 		return nil, fmt.Errorf("register Runbook API: %w", err)
 	}
+	if config.runbookActions {
+		if err := api.AddActionToScheme(scheme); err != nil {
+			return nil, fmt.Errorf("register Runbook action API: %w", err)
+		}
+	}
 
 	kube = rest.CopyConfig(kube)
 	kube.QPS, kube.Burst = 20, 30

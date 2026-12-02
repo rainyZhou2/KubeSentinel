@@ -34,7 +34,7 @@ cleanup() {
     kube -n reliability-system logs -l app.kubernetes.io/name=kubeoperator-scale-worker --tail=80 --prefix >&2 || true
     kube -n reliability-system logs -l app.kubernetes.io/name=kubeoperator-query --tail=40 --prefix >&2 || true
     kube -n workloads get deployments,pods,pvc,incidents.reliability.kubeoperator.io,reliabilityreports.reliability.kubeoperator.io >&2 || true
-    kube -n workloads get actionrequests,scaleclaims -o wide >&2 || true
+    kube -n workloads get runbookruns,actionrequests,scaleclaims -o wide >&2 || true
     kube -n workloads get reliabilityreports.reliability.kubeoperator.io namespace-overview -o yaml >&2 || true
     kube -n workloads get resourcequota kubeoperator-event-journal -o yaml >&2 || true
     kube -n workloads get events --sort-by=.lastTimestamp >&2 || true
@@ -85,7 +85,7 @@ kube wait --for=condition=Established --timeout=45s -f charts/kubeoperator/crds/
 helm upgrade --install kubeoperator charts/kubeoperator --kube-context "kind-$cluster" --namespace reliability-system \
   --create-namespace --set-string "image=$image" --set-string imagePullPolicy=Never --set-string clusterID=kind-e2e \
   --set-string watchNamespace=workloads --set reportIntervalSeconds=30 --set events.pullEnabled=true --set-string events.ackWindow=3s --set-string unavailableFor=8s --set-string recheck=5s \
-  --set scaleWorker.enabled=true --set-string 'scaleWorker.targets[0]=scale-fixture' \
+  --set scaleWorker.enabled=true --set runbookActions.enabled=true --set-string 'scaleWorker.targets[0]=scale-fixture' \
   --set-string 'scaleWorker.rollbackTargets[0]=scale-fixture' --set-string 'scaleWorker.prometheusURL=http://recovery-prometheus.reliability-system.svc:9090' \
   --set query.enabled=true --set-string query.tlsSecret=query-serving-tls --wait --timeout 2m
 kube -n reliability-system get pods -l app.kubernetes.io/name=kubeoperator -o json |
@@ -372,3 +372,6 @@ verify_guarded_scale
 verify_readonly_query
 source "$root/test/e2e/action-recovery.sh"
 verify_action_recovery
+
+source "$root/test/e2e/runbook-actions.sh"
+verify_runbook_actions

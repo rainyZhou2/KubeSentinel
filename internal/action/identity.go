@@ -13,6 +13,13 @@ func RequestName(namespace, clusterID, idempotencyKey string) string {
 	return identityName("act-", namespace+"\x00"+clusterID+"\x00"+idempotencyKey)
 }
 
+func NameForSpec(namespace string, spec api.ActionRequestSpec) string {
+	if spec.Runbook != nil {
+		return identityName("runact-", namespace+"\x00"+spec.ClusterID+"\x00"+spec.IdempotencyKey)
+	}
+	return RequestName(namespace, spec.ClusterID, spec.IdempotencyKey)
+}
+
 func ClaimName(namespace, clusterID string, targetUID types.UID) string {
 	return identityName("scale-", namespace+"\x00"+clusterID+"\x00"+string(targetUID))
 }

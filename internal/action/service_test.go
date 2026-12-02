@@ -101,8 +101,11 @@ func newTestStore(t *testing.T, objects ...client.Object) client.Client {
 	if err := api.AddActionToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
+	if err := api.AddRunbookToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
 	return fake.NewClientBuilder().WithScheme(scheme).
-		WithStatusSubresource(&api.ActionRequest{}, &api.ScaleClaim{}).WithObjects(objects...).Build()
+		WithStatusSubresource(&api.ActionRequest{}, &api.ScaleClaim{}, &api.RunbookRun{}).WithObjects(objects...).Build()
 }
 
 func TestLostApplyResponseBlocksNewIntentAfterRestart(t *testing.T) {

@@ -50,6 +50,9 @@ func (s *Service) preflightRollback(ctx context.Context, request *api.ActionRequ
 		return Target{}, "", fmt.Errorf("inspect rollback target: %w", err)
 	case target.UID != spec.TargetUID || target.ResourceVersion != spec.ExpectedResourceVersion:
 		return Target{}, "TargetChanged", nil
+	case spec.Runbook != nil && spec.Runbook.ExpectedTemplateDigest != "" &&
+		target.TemplateDigest != spec.Runbook.ExpectedTemplateDigest:
+		return Target{}, "RunbookTemplateChanged", nil
 	default:
 		return target, "", nil
 	}

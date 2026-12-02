@@ -1,3 +1,4 @@
+{{- $runbookActions := include "kubeoperator.runbookActionsEnabled" . -}}
 {{- $config := .Values.scaleWorker -}}
 {{- if not (kindIs "bool" $config.enabled) -}}
 {{- fail "scaleWorker.enabled must be a boolean" -}}
@@ -101,6 +102,15 @@ rules:
   - apiGroups: [reliability.kubeoperator.io]
     resources: [actionrequests/status, scaleclaims/status]
     verbs: [update]
+  {{- if $runbookActions }}
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [runbookruns, runbooks]
+    verbs: [get]
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [reliabilitypolicies]
+    resourceNames: [namespace-policy]
+    verbs: [get]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -221,6 +231,9 @@ spec:
             {{- end }}
             {{- if $prometheusURL }}
             - {{ printf "--prometheus-url=%s" $prometheusURL | quote }}
+            {{- end }}
+            {{- if $runbookActions }}
+            - --runbook-actions
             {{- end }}
           securityContext:
             allowPrivilegeEscalation: false

@@ -23,6 +23,7 @@ type options struct {
 	unavailableFor time.Duration
 	pullEvents     bool
 	eventAckWindow time.Duration
+	runbookActions bool
 }
 
 func parseOptions(args []string) (options, error) {
@@ -40,6 +41,7 @@ func parseOptions(args []string) (options, error) {
 	flags.DurationVar(&config.unavailableFor, "unavailable-for", 30*time.Second, "Minimum sustained unavailability before opening an Incident")
 	flags.BoolVar(&config.pullEvents, "event-pull-enabled", false, "Publish externally acknowledged pull deliveries")
 	flags.DurationVar(&config.eventAckWindow, "event-ack-window", 30*time.Second, "Time to acknowledge a pull delivery before backoff")
+	flags.BoolVar(&config.runbookActions, "runbook-actions", false, "Allow event-driven Runbooks to submit approval-gated actions")
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
 	}

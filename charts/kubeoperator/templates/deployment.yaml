@@ -1,3 +1,7 @@
+{{- $runbookActions := include "kubeoperator.runbookActionsEnabled" . -}}
+{{- if and $runbookActions (not .Values.scaleWorker.enabled) -}}
+{{- fail "runbookActions.enabled requires scaleWorker.enabled" -}}
+{{- end -}}
 {{- $events := default dict .Values.events -}}
 {{- $observer := printf "%s-operator" .Release.Name -}}
 {{- $watch := required "watchNamespace is required" .Values.watchNamespace -}}
@@ -53,6 +57,9 @@ spec:
             - {{ printf "--unavailable-for=%s" .Values.unavailableFor | quote }}
             - {{ printf "--event-pull-enabled=%t" (default false $events.pullEnabled) | quote }}
             - {{ printf "--event-ack-window=%s" (default "30s" $events.ackWindow) | quote }}
+            {{- if $runbookActions }}
+            - --runbook-actions
+            {{- end }}
           ports:
             - name: health
               containerPort: 8081

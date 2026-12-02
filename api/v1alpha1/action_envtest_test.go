@@ -36,6 +36,9 @@ func TestEnvironmentActionRecoveryAdmission(t *testing.T) {
 	if err := AddActionToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
+	if err := AddRunbookToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
 	writer, err := client.New(config, client.Options{Scheme: scheme})
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +52,7 @@ func TestEnvironmentActionRecoveryAdmission(t *testing.T) {
 		}
 	}
 	expires := metav1.NewTime(time.Now().UTC().Add(time.Hour))
+	t.Run("runbook contracts", func(t *testing.T) { testRunbookActionAdmission(t, ctx, writer, expires) })
 	digest := strings.Repeat("a", 64)
 	policy := &ScalePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: ScalePolicyName, Namespace: "default"},
@@ -130,4 +134,71 @@ func TestEnvironmentActionRecoveryAdmission(t *testing.T) {
 		registered.Status.BusinessEvidence.Baseline.Requests != 10 {
 		t.Fatalf("recovery status was not preserved: %#v", registered.Status)
 	}
+}
+
+func testRunbookActionAdmission(t *testing.T, ctx context.Context, kube client.Client, expires metav1.Time) {
+	t.Helper()
+	template := &Runbook{
+		ObjectMeta: metav1.ObjectMeta{Name: "remediation", Namespace: "default"},
+		Spec:       RunbookSpec{Version: "v1", DeadlineSeconds: 1200, Steps: []RunbookStep{InspectTarget, ExecuteAction}},
+	}
+	requireInvalid := func(err error) {
+		t.Helper()
+		if !apierrors.IsInvalid(err) {
+			t.Fatalf("expected admission rejection, got %v", err)
+		}
+	}
+	requireInvalid(kube.Create(ctx, template))
+	template.Spec.Remediation = &RunbookActionPlan{TargetName: "backend", Replicas: 2}
+	if err := kube.Create(ctx, template); err != nil {
+		t.Fatal(err)
+	}
+	run := &RunbookRun{
+		ObjectMeta: metav1.ObjectMeta{Name: "run-" + strings.Repeat("a", 40), Namespace: template.Namespace},
+		Spec: RunbookRunSpec{
+			EventID: "event", EventSource: "namespace-report", EventType: RiskDetected, EventFingerprint: "fingerprint",
+			Rule: "deployment.single_replica", RuleVersion: "v1", EventObservedAt: metav1.Now(),
+			Target: TargetRef{Tenant: "default", Namespace: "default", ClusterID: "cluster", APIVersion: "apps/v1", Kind: "Deployment", Name: "backend", UID: "target"},
+			Policy: RunbookObjectVersion{Name: NamespacePolicyName, UID: "policy", Generation: 1},
+			Template: RunbookTemplateVersion{
+				RunbookObjectVersion: RunbookObjectVersion{Name: template.Name, UID: template.UID, Generation: template.Generation},
+				Version:              template.Spec.Version, Hash: strings.Repeat("a", 64),
+			},
+			DeadlineSeconds: template.Spec.DeadlineSeconds, Steps: template.Spec.Steps, Remediation: template.Spec.Remediation,
+		},
+	}
+	if err := kube.Create(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	request := &ActionRequest{
+		ObjectMeta: metav1.ObjectMeta{Name: "runact-" + strings.Repeat("b", 56), Namespace: run.Namespace},
+		Spec: ActionRequestSpec{
+			ClusterID: "cluster", TargetName: "backend", TargetUID: "target", ExpectedResourceVersion: "1",
+			Replicas: 2, IdempotencyKey: "run-request", ExpiresAt: expires, DryRun: true,
+			Runbook: &RunbookActionRef{Name: run.Name, UID: run.UID, Slot: RunbookPrimaryAction},
+		},
+	}
+	requireInvalid(kube.Create(ctx, request))
+	request.Spec.DryRun = false
+	if err := kube.Create(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	if request.Spec.Runbook == nil || request.Spec.Runbook.UID != run.UID {
+		t.Fatalf("runbook origin was not persisted: %+v", request.Spec)
+	}
+	run.Status.Phase = RunbookWaitingApproval
+	run.Status.Action = &RunbookActionStatus{Name: request.Name, ExpectedResourceVersion: "1"}
+	if err := kube.Status().Update(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	run.Status.Action.UID = request.UID
+	if err := kube.Status().Update(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	modified := run.DeepCopy()
+	modified.Status.Action.UID = "replacement"
+	requireInvalid(kube.Status().Update(ctx, modified))
+	modified = run.DeepCopy()
+	modified.Status.Action = nil
+	requireInvalid(kube.Status().Update(ctx, modified))
 }

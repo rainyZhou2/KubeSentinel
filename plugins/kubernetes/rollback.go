@@ -142,6 +142,7 @@ func (r *RollbackTarget) prepare(ctx context.Context, namespace, name string, in
 	if current == intent.TemplateDigest {
 		return action.Target{}, nil, rollbackDenied("Deployment template already matches the approved revision")
 	}
+	target.TemplateDigest = current
 	return target, template, nil
 }
 

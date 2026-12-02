@@ -17,6 +17,8 @@ events:
     deliveryCount: 4096
     receiptCount: 2048
     runbookRunCount: 2048
+runbookActions:
+  enabled: false
 query:
   enabled: false
   replicas: 2

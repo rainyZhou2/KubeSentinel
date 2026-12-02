@@ -12,6 +12,7 @@ import (
 	"time"
 
 	api "github.com/rainyZhou2/KubeOperator/api/v1alpha1"
+	"github.com/rainyZhou2/KubeOperator/internal/action"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -34,16 +35,28 @@ type TargetReader interface {
 	ObserveTarget(context.Context, api.TargetRef) (api.RunbookObservation, error)
 }
 
+type ActionStore interface {
+	GetAction(context.Context, string, string) (*api.ActionRequest, error)
+	CreateAction(context.Context, *api.ActionRequest) error
+}
+
 type Service struct {
 	namespace string
 	clusterID string
 	store     Store
 	reader    TargetReader
+	actions   ActionStore
 	now       func() time.Time
 }
 
 func New(namespace, clusterID string, store Store, reader TargetReader, now func() time.Time) *Service {
 	return &Service{namespace: namespace, clusterID: clusterID, store: store, reader: reader, now: now}
+}
+
+func NewWithActions(namespace, clusterID string, store Store, reader TargetReader, actions ActionStore, now func() time.Time) *Service {
+	service := New(namespace, clusterID, store, reader, now)
+	service.actions = actions
+	return service
 }
 
 func Name(source, id string) string {
@@ -81,6 +94,10 @@ func (s *Service) Consume(ctx context.Context, event api.EventEnvelope) error {
 		template.UID == "" || template.Generation < 1 || !template.DeletionTimestamp.IsZero() || !validTemplate(template.Spec) {
 		return errors.New("the policy references an unavailable or invalid Runbook")
 	}
+	if plan := template.Spec.Remediation; plan != nil &&
+		(event.Target.Kind != "Deployment" || event.Target.Name != plan.TargetName || event.Type == api.FaultRecovered) {
+		return nil
+	}
 	hash, err := templateHash(template.Spec)
 	if err != nil {
 		return err
@@ -96,6 +113,7 @@ func (s *Service) Consume(ctx context.Context, event api.EventEnvelope) error {
 				Version:              template.Spec.Version, Hash: hash,
 			},
 			DeadlineSeconds: template.Spec.DeadlineSeconds, Steps: slices.Clone(template.Spec.Steps),
+			Remediation: template.Spec.Remediation.DeepCopy(),
 		},
 	}
 
@@ -154,9 +172,15 @@ func supportedTarget(ref api.TargetRef) bool {
 }
 
 func validTemplate(spec api.RunbookSpec) bool {
-	return len(spec.Version) <= 64 && len(validation.IsDNS1123Subdomain(spec.Version)) == 0 &&
-		spec.DeadlineSeconds >= 10 && spec.DeadlineSeconds <= 300 &&
-		len(spec.Steps) >= 1 && len(spec.Steps) <= 2 && spec.Steps[0] == api.InspectTarget &&
+	if len(spec.Version) > 64 || len(validation.IsDNS1123Subdomain(spec.Version)) != 0 ||
+		spec.DeadlineSeconds < 10 || len(spec.Steps) < 1 || len(spec.Steps) > 2 || spec.Steps[0] != api.InspectTarget {
+		return false
+	}
+	if spec.Remediation != nil {
+		return spec.DeadlineSeconds <= 3600 && len(spec.Steps) == 2 && spec.Steps[1] == api.ExecuteAction &&
+			action.ValidRunbookPlan(spec.Remediation)
+	}
+	return spec.DeadlineSeconds <= 300 &&
 		(len(spec.Steps) == 1 || spec.Steps[1] == api.VerifyResource)
 }
 

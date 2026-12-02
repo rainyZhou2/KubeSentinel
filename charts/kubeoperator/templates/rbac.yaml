@@ -1,3 +1,4 @@
+{{- $runbookActions := include "kubeoperator.runbookActionsEnabled" . -}}
 {{- $observer := printf "%s-operator" .Release.Name -}}
 {{- $watch := required "watchNamespace is required" .Values.watchNamespace -}}
 apiVersion: v1
@@ -66,6 +67,11 @@ rules:
   - apiGroups: [reliability.kubeoperator.io]
     resources: [runbookruns/status]
     verbs: [update]
+  {{- if $runbookActions }}
+  - apiGroups: [reliability.kubeoperator.io]
+    resources: [actionrequests]
+    verbs: [get, create]
+  {{- end }}
   - apiGroups: [coordination.k8s.io]
     resources: [leases]
     resourceNames: [kubeoperator-observer]

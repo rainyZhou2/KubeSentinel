@@ -70,6 +70,22 @@ func (s RunbookStore) UpdateRunStatus(ctx context.Context, run *api.RunbookRun) 
 	return nil
 }
 
+func (s RunbookStore) GetAction(ctx context.Context, namespace, name string) (*api.ActionRequest, error) {
+	request, err := (ActionStore{Reader: s.Reader}).Request(ctx, namespace, name)
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	return request, err
+}
+
+func (s RunbookStore) CreateAction(ctx context.Context, request *api.ActionRequest) error {
+	err := s.Writer.Create(ctx, request)
+	if apierrors.IsAlreadyExists(err) {
+		return errors.Join(runbook.ErrAlreadyExists, err)
+	}
+	return err
+}
+
 type RunbookTargetReader struct {
 	Reader client.Reader
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	api "github.com/rainyZhou2/KubeOperator/api/v1alpha1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const (
@@ -59,6 +60,10 @@ func (s *Service) verifyResource(ctx context.Context, request *api.ActionRequest
 	}
 	if err == nil && verified {
 		status.ResourceVerification = verificationVerified
+		if spec.Runbook != nil {
+			at := metav1.NewTime(s.now().UTC().Truncate(time.Second))
+			status.ResourceVerifiedAt = &at
+		}
 		return 0, nil
 	}
 	return recheck, err
@@ -84,6 +89,16 @@ func (s *Service) verifyBusiness(ctx context.Context, request *api.ActionRequest
 	baselineEnd := status.ApplyStartedAt.Time
 	baselineStart := baselineEnd.Add(-lookback)
 	postStart := status.FinishedAt.Add(time.Second)
+	if request.Spec.Runbook != nil {
+		if status.ResourceVerification == verificationPending {
+			return 0, nil
+		}
+		if !hasResourceVerificationTime(status) {
+			status.BusinessVerification = phaseUnknown
+			return 0, nil
+		}
+		postStart = status.ResourceVerifiedAt.Add(time.Second)
+	}
 	postEnd := postStart.Add(lookback)
 	now := s.now()
 	if waiting := postEnd.Add(sliIngestionGrace).Sub(now); waiting > 0 {
@@ -119,6 +134,25 @@ func (s *Service) verifyBusiness(ctx context.Context, request *api.ActionRequest
 		return 0, nil
 	}
 	return recheck, errors.Join(baseErr, postErr)
+}
+
+func hasResourceVerificationTime(status *api.ActionRequestStatus) bool {
+	return status.ResourceVerification == verificationVerified && status.ResourceVerifiedAt != nil &&
+		status.FinishedAt != nil && !status.ResourceVerifiedAt.Before(status.FinishedAt)
+}
+
+func HasVerifiedNonRecovery(status *api.ActionRequestStatus) bool {
+	policy := status.BusinessPolicy
+	if status.Phase != phaseApplied || status.BusinessVerification != "NotRecovered" ||
+		!hasResourceVerificationTime(status) || !validBusinessPolicy(policy) || status.BusinessEvidence == nil || status.ApplyStartedAt == nil {
+		return false
+	}
+	lookback := time.Duration(policy.WindowSeconds)*time.Second + sliSegment
+	baselineEnd := status.ApplyStartedAt.Time
+	start := status.ResourceVerifiedAt.Add(time.Second)
+	post := status.BusinessEvidence.PostAction
+	return validEvidence(status.BusinessEvidence.Baseline, policy, baselineEnd.Add(-lookback), baselineEnd) &&
+		validEvidence(post, policy, start, start.Add(lookback)) && !meetsSLO(post, policy)
 }
 
 func validEvidence(evidence *api.SLIWindow, policy *api.BusinessSLIPolicy, start, end time.Time) bool {

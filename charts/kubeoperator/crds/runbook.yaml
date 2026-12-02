@@ -21,6 +21,11 @@ spec:
             spec:
               type: object
               required: [version, deadlineSeconds, steps]
+              x-kubernetes-validations:
+                - rule: "has(self.remediation) == (size(self.steps) == 2 && self.steps[1] == 'ExecuteAction')"
+                  message: ExecuteAction requires an explicit remediation plan
+                - rule: has(self.remediation) || self.deadlineSeconds <= 300
+                  message: read-only runbooks have a maximum deadline of 300 seconds
               properties:
                 version:
                   type: string
@@ -31,14 +36,55 @@ spec:
                   type: integer
                   format: int32
                   minimum: 10
-                  maximum: 300
+                  maximum: 3600
                 steps:
                   type: array
                   minItems: 1
                   maxItems: 2
                   x-kubernetes-validations:
-                    - rule: self[0] == 'InspectTarget' && (size(self) == 1 || self[1] == 'VerifyResource')
-                      message: InspectTarget must run first, optionally followed by VerifyResource
+                    - rule: self[0] == 'InspectTarget' && (size(self) == 1 || self[1] in ['VerifyResource', 'ExecuteAction'])
+                      message: InspectTarget must run first, optionally followed by verification or action execution
                   items:
                     type: string
-                    enum: [InspectTarget, VerifyResource]
+                    enum: [InspectTarget, VerifyResource, ExecuteAction]
+                remediation:
+                  type: object
+                  required: [targetName]
+                  x-kubernetes-validations:
+                    - rule: "has(self.rollback) ? (!has(self.replicas) || self.replicas == 0) : (has(self.replicas) && self.replicas > 0)"
+                      message: set positive replicas for scale or a rollback revision
+                    - rule: "!has(self.compensation) || (has(self.rollback) && self.compensation.templateDigest != self.rollback.templateDigest)"
+                      message: compensation requires a rollback to a different template
+                  properties:
+                    targetName:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                    replicas:
+                      type: integer
+                      format: int32
+                      minimum: 0
+                    rollback: &rollbackIntent
+                      type: object
+                      required: [replicaSetName, replicaSetUID, revision, templateDigest]
+                      properties:
+                        replicaSetName:
+                          type: string
+                          minLength: 1
+                          maxLength: 253
+                          pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                        replicaSetUID:
+                          type: string
+                          minLength: 1
+                          maxLength: 128
+                        revision:
+                          type: integer
+                          format: int64
+                          minimum: 1
+                        templateDigest:
+                          type: string
+                          minLength: 64
+                          maxLength: 64
+                          pattern: '^[a-f0-9]{64}$'
+                    compensation: *rollbackIntent

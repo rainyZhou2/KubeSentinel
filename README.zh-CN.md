@@ -16,7 +16,7 @@
 
 SRE Operator 是一个面向通用 Kubernetes 基础设施的可靠性控制平面。无需 Agent 或 LLM 即可运行基础故障发现、风险预防、确定性 RCA、策略驱动自愈和恢复验证；通过标准化能力、事件和操作协议，让 Agent 低成本接入。SreAgentHarness 是重点集成，而非核心依赖。
 
-> 已实现 ObserveOnly 的 Deployment 可用性检测与 Incident 生命周期。下表列出 Reliability OS 的完整建设目标。
+> 默认以 ObserveOnly 运行 Deployment 检测和 Incident 调查。显式启用 Helm 的 `scaleWorker.enabled` 和 `runbookActions.enabled` 后，RuleDriven Runbook 可提交独立审批的 Deployment 扩容或回滚，并分别验证资源和业务恢复。下表列出 Reliability OS 的建设目标。
 
 ## 总体架构
 

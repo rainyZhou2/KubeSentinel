@@ -36,6 +36,7 @@ const (
 type Target struct {
 	UID             types.UID
 	ResourceVersion string
+	TemplateDigest  string
 	Replicas        int32
 	ScaleOwner      string
 	Autoscaled      bool
@@ -62,6 +63,7 @@ type Clients struct {
 	Scale       TargetClient
 	Rollback    RollbackClient
 	BusinessSLI BusinessSLIClient
+	Runbooks    RunbookReader
 }
 
 type Store interface {
@@ -88,6 +90,7 @@ type Service struct {
 	target   TargetClient
 	rollback RollbackClient
 	business BusinessSLIClient
+	runbooks RunbookReader
 	now      func() time.Time
 }
 
@@ -95,7 +98,7 @@ func New(config Config, store Store, clients Clients, now func() time.Time) *Ser
 	config.Targets = slices.Clone(config.Targets)
 	config.RollbackTargets = slices.Clone(config.RollbackTargets)
 	return &Service{config: config, store: store, target: clients.Scale, rollback: clients.Rollback,
-		business: clients.BusinessSLI, now: now}
+		business: clients.BusinessSLI, runbooks: clients.Runbooks, now: now}
 }
 
 func (s *Service) Reconcile(ctx context.Context, namespace, name string) (time.Duration, error) {
@@ -138,7 +141,7 @@ func (s *Service) Reconcile(ctx context.Context, namespace, name string) (time.D
 
 func (s *Service) pending(ctx context.Context, request *api.ActionRequest) (time.Duration, error) {
 	spec := request.Spec
-	if request.Name != RequestName(request.Namespace, spec.ClusterID, spec.IdempotencyKey) ||
+	if request.Name != NameForSpec(request.Namespace, spec) || (spec.Runbook != nil && spec.DryRun) ||
 		spec.TargetUID == "" || spec.ExpectedResourceVersion == "" || spec.IdempotencyKey == "" || !validOperation(spec) ||
 		len(request.OwnerReferences) != 0 || len(request.Finalizers) != 0 {
 		return 0, s.finish(ctx, request, phaseRejected, "InvalidIntent")
@@ -156,7 +159,7 @@ func (s *Service) pending(ctx context.Context, request *api.ActionRequest) (time
 		return 0, err
 	}
 	switch reason {
-	case "PolicyMissing", "ApprovalMissing":
+	case "PolicyMissing", "ApprovalMissing", "RunbookRequestPending":
 		return recheck, nil
 	case "":
 	default:
@@ -195,6 +198,9 @@ func (s *Service) pending(ctx context.Context, request *api.ActionRequest) (time
 
 	started := metav1.NewTime(s.now())
 	request.Status.Phase, request.Status.Epoch = phaseApplying, claim.Status.Epoch
+	if spec.Runbook != nil {
+		request.Status.ClaimUID = claim.UID
+	}
 	request.Status.ApplyStartedAt = &started
 	if validBusinessPolicy(policy.Spec.BusinessSLI) {
 		snapshot := *policy.Spec.BusinessSLI
@@ -224,6 +230,9 @@ func (s *Service) authorize(ctx context.Context, request *api.ActionRequest) (*a
 	if request.Spec.DryRun {
 		return policy, request.Spec.ExpiresAt.Time, "", nil
 	}
+	if reason, err := s.authorizeRunbook(ctx, request); reason != "" || err != nil {
+		return nil, time.Time{}, reason, err
+	}
 	approval, err := s.store.Approval(ctx, request.Namespace, request.Name)
 	if apierrors.IsNotFound(err) {
 		return nil, time.Time{}, "ApprovalMissing", nil
@@ -251,6 +260,9 @@ func (s *Service) authorize(ctx context.Context, request *api.ActionRequest) (*a
 	}
 	if currentPolicy.UID != policy.UID || currentPolicy.Generation != policy.Generation || !currentPolicy.DeletionTimestamp.IsZero() {
 		return nil, time.Time{}, "PolicyChanged", nil
+	}
+	if reason, err := s.authorizeRunbook(ctx, request); reason != "" || err != nil {
+		return nil, time.Time{}, reason, err
 	}
 	return policy, spec.ExpiresAt.Time, "", nil
 }

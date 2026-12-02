@@ -142,6 +142,7 @@ func (s *memoryStore) CreateRun(_ context.Context, run *api.RunbookRun) error {
 	run = run.DeepCopy()
 	run.CreationTimestamp = metav1.NewTime(s.now)
 	run.Generation = 1
+	run.UID = "persisted-run"
 	s.run = run
 	return s.afterCreateErr
 }

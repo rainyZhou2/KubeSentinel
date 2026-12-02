@@ -13,9 +13,13 @@ import (
 
 func registerEventPipeline(manager ctrl.Manager, config options) error {
 	store := kubernetes.EventStore{Reader: manager.GetAPIReader(), Writer: manager.GetClient(), PullEnabled: config.pullEvents}
-	local := runbook.New(config.namespace, config.clusterID,
-		kubernetes.RunbookStore{Reader: manager.GetAPIReader(), Writer: manager.GetClient()},
-		kubernetes.RunbookTargetReader{Reader: manager.GetAPIReader()}, time.Now)
+	runbooks := kubernetes.RunbookStore{Reader: manager.GetAPIReader(), Writer: manager.GetClient()}
+	var actions runbook.ActionStore
+	if config.runbookActions {
+		actions = runbooks
+	}
+	local := runbook.NewWithActions(config.namespace, config.clusterID, runbooks,
+		kubernetes.RunbookTargetReader{Reader: manager.GetAPIReader()}, actions, time.Now)
 	if err := controller.RegisterRunbook(manager, local); err != nil {
 		return fmt.Errorf("register local runbooks: %w", err)
 	}

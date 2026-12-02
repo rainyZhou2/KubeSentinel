@@ -32,9 +32,10 @@ import (
 )
 
 type workerOptions struct {
-	action        action.Config
-	healthAddress string
-	prometheusURL string
+	action         action.Config
+	healthAddress  string
+	prometheusURL  string
+	runbookActions bool
 }
 
 func main() {
@@ -60,6 +61,7 @@ func parseOptions(args []string) (workerOptions, error) {
 	flags.StringVar(&config.ClusterID, "cluster-id", "", "Stable cluster identity")
 	flags.StringVar(&options.healthAddress, "health-bind-address", ":8081", "Health probe bind address or 0 to disable")
 	flags.StringVar(&options.prometheusURL, "prometheus-url", "", "Trusted Prometheus base URL for optional business verification")
+	flags.BoolVar(&options.runbookActions, "runbook-actions", false, "Accept requests bound to an active authorized Runbook")
 	flags.Func("target", "Explicit allowed Deployment name (repeatable)", func(name string) error {
 		if len(config.Targets) == 32 || len(validation.IsDNS1123Subdomain(name)) != 0 || slices.Contains(config.Targets, name) {
 			return errors.New("target must be a unique Deployment name and at most 32 targets are allowed")
@@ -102,6 +104,11 @@ func run(options workerOptions) error {
 			return fmt.Errorf("register scale worker API: %w", err)
 		}
 	}
+	if options.runbookActions {
+		if err := api.AddRunbookToScheme(scheme); err != nil {
+			return fmt.Errorf("register Runbook authorization API: %w", err)
+		}
+	}
 	manager, err := ctrl.NewManager(kube, ctrl.Options{
 		Scheme: scheme,
 		Cache: cache.Options{
@@ -129,6 +136,9 @@ func run(options workerOptions) error {
 	}
 	store := kubernetes.ActionStore{Reader: manager.GetAPIReader(), Writer: manager.GetClient()}
 	clients := action.Clients{Scale: kubernetes.NewScaleTarget(workloads, manager.GetAPIReader())}
+	if options.runbookActions {
+		clients.Runbooks = kubernetes.RunbookStore{Reader: manager.GetAPIReader()}
+	}
 	if len(config.RollbackTargets) > 0 {
 		clients.Rollback = kubernetes.NewRollbackTarget(workloads, manager.GetAPIReader())
 	}

@@ -16,7 +16,7 @@
 
 SRE Operator is a general-purpose Kubernetes reliability control plane designed to detect faults, prevent incidents, perform evidence-driven deterministic RCA, execute policy-driven remediation, and verify recovery without requiring an agent or LLM. Open capabilities and event contracts make agent integration straightforward. [SreAgentHarness](https://github.com/rainyZhou2/SreAgentHarness) is a first-class optional integration.
 
-> The current implementation covers ObserveOnly Deployment availability detection and the Incident lifecycle. The capability table describes the full Reliability OS roadmap.
+> ObserveOnly runs Deployment detection and Incident investigation by default. Enable `scaleWorker.enabled` and `runbookActions.enabled` in Helm to let RuleDriven runbooks submit independently approved Deployment actions and track resource and business verification. The capability table describes the Reliability OS roadmap.
 
 ## Architecture
 
