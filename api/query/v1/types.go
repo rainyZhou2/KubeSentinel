@@ -99,15 +99,30 @@ type Action struct {
 	Resolved             bool       `json:"resolved"`
 }
 
+type MetricAssessment struct {
+	Name              string     `json:"name"`
+	Version           string     `json:"version"`
+	Kind              string     `json:"kind"`
+	State             string     `json:"state"`
+	Reason            string     `json:"reason"`
+	Target            *Ref       `json:"target,omitempty"`
+	ActiveSince       *time.Time `json:"activeSince,omitempty"`
+	DataThrough       *time.Time `json:"dataThrough,omitempty"`
+	ShortBurnMilli    int64      `json:"shortBurnMilli,omitempty"`
+	LongBurnMilli     int64      `json:"longBurnMilli,omitempty"`
+	ExhaustionSeconds *int64     `json:"exhaustionSeconds,omitempty"`
+}
+
 type Report struct {
-	Namespace   string     `json:"namespace"`
-	ClusterID   string     `json:"clusterId"`
-	RuleVersion string     `json:"ruleVersion"`
-	ObservedAt  *time.Time `json:"observedAt,omitempty"`
-	Coverage    []Coverage `json:"coverage"`
-	Faults      []Finding  `json:"faults"`
-	Risks       []Finding  `json:"risks"`
-	Truncated   bool       `json:"truncated"`
+	MetricAssessments []MetricAssessment `json:"metricAssessments,omitempty"`
+	Namespace         string             `json:"namespace"`
+	ClusterID         string             `json:"clusterId"`
+	RuleVersion       string             `json:"ruleVersion"`
+	ObservedAt        *time.Time         `json:"observedAt,omitempty"`
+	Coverage          []Coverage         `json:"coverage"`
+	Faults            []Finding          `json:"faults"`
+	Risks             []Finding          `json:"risks"`
+	Truncated         bool               `json:"truncated"`
 }
 
 type Finding struct {

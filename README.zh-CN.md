@@ -42,6 +42,10 @@ Reliability OS 以 Kubernetes Operator 持有治理状态，由确定性规则�
 
 默认 ObserveOnly；显式启用 RuleDriven、AgentAssisted 或 AgentOrchestrated。操作成功与业务恢复独立验证，未知效果必须先检查，不能盲目重试。
 
+## 指标检测
+
+通过 Helm 的 `reportPrometheusURL` 和 `reportMetricRules` 配置按 UID 采样的多窗口错误预算和 PVC 耗尽预测。巡检报告保留评估结果与证据时间，告警沿用可靠事件投递。
+
 ## 开发与贡献
 
 从源码构建 Operator，并通过 [Helm Chart](charts/kubeoperator) 部署到独立的 Operator 命名空间。使用 `go test ./...` 验证 Go 包。

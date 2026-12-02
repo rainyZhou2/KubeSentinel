@@ -50,6 +50,71 @@ spec:
                   format: int32
                   minimum: 30
                   maximum: 3600
+                metricRules:
+                  type: array
+                  maxItems: 4
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [name]
+                  items:
+                    type: object
+                    required: [name, version, targetName]
+                    x-kubernetes-validations:
+                      - rule: "has(self.slo) != has(self.capacity)"
+                        message: choose exactly one metric rule type
+                    properties:
+                      name: &metricName
+                        type: string
+                        maxLength: 32
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                      version: &metricVersion
+                        type: string
+                        enum: [v1]
+                      targetName:
+                        type: string
+                        maxLength: 253
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                      slo:
+                        type: object
+                        required: [objectiveBPS, shortSeconds, longSeconds, shortBurnMilli, longBurnMilli, minRequests]
+                        x-kubernetes-validations:
+                          - rule: "self.shortSeconds < self.longSeconds && self.shortSeconds % 30 == 0 && self.longSeconds % 30 == 0"
+                            message: long window must exceed short window and both must use 30-second segments
+                        properties:
+                          objectiveBPS:
+                            type: integer
+                            format: int32
+                            minimum: 1
+                            maximum: 9999
+                          shortSeconds: &metricWindow
+                            type: integer
+                            format: int32
+                            minimum: 60
+                            maximum: 3600
+                          longSeconds: *metricWindow
+                          shortBurnMilli: &burnThreshold
+                            type: integer
+                            format: int32
+                            minimum: 1
+                            maximum: 10000000
+                          longBurnMilli: *burnThreshold
+                          minRequests:
+                            type: integer
+                            format: int64
+                            minimum: 1
+                      capacity:
+                        type: object
+                        required: [lookbackMinutes, horizonMinutes]
+                        properties:
+                          lookbackMinutes:
+                            type: integer
+                            format: int32
+                            minimum: 15
+                            maximum: 60
+                          horizonMinutes:
+                            type: integer
+                            format: int32
+                            minimum: 1
+                            maximum: 1440
             status:
               type: object
               properties:
@@ -251,6 +316,62 @@ spec:
                         type: string
                         format: date-time
                 risks: *findings
+                metricEventKeys:
+                  type: array
+                  maxItems: 4
+                  items:
+                    type: string
+                    maxLength: 128
+                metricAssessments:
+                  type: array
+                  maxItems: 4
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [name]
+                  items:
+                    type: object
+                    required: [name, version, kind, state, reason]
+                    properties:
+                      name: *metricName
+                      version: *metricVersion
+                      kind:
+                        type: string
+                        enum: [SLO, Capacity]
+                      state:
+                        type: string
+                        enum: [Healthy, Firing, Unknown]
+                      reason:
+                        type: string
+                        maxLength: 64
+                      target:
+                        type: object
+                        required: [kind, name, uid]
+                        properties:
+                          kind:
+                            type: string
+                            enum: [Deployment, PersistentVolumeClaim]
+                          name:
+                            type: string
+                            minLength: 1
+                            maxLength: 253
+                          uid:
+                            type: string
+                            minLength: 1
+                            maxLength: 128
+                      activeSince: &metricTimestamp
+                        type: string
+                        format: date-time
+                      dataThrough: *metricTimestamp
+                      shortBurnMilli: &observedBurn
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        maximum: 10000000
+                      longBurnMilli: *observedBurn
+                      exhaustionSeconds:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        maximum: 86400
                 conditions:
                   type: array
                   maxItems: 4

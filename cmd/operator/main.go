@@ -13,8 +13,10 @@ import (
 	"github.com/rainyZhou2/KubeOperator/internal/controller"
 	"github.com/rainyZhou2/KubeOperator/internal/incident"
 	"github.com/rainyZhou2/KubeOperator/internal/investigation"
+	"github.com/rainyZhou2/KubeOperator/internal/metricrules"
 	"github.com/rainyZhou2/KubeOperator/internal/reporting"
 	"github.com/rainyZhou2/KubeOperator/plugins/kubernetes"
+	"github.com/rainyZhou2/KubeOperator/plugins/prometheus"
 	appsv1 "k8s.io/api/apps/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -125,6 +127,15 @@ func newManager(kube *rest.Config, config options, managerConfig ctrl.Options) (
 	report := reporting.New(config.namespace, config.clusterID, config.unavailableFor,
 		kubernetes.ReportStore{Reader: manager.GetAPIReader(), Writer: manager.GetClient()},
 		kubernetes.InventoryReader{Reader: scanReader}, time.Now)
+	var metrics metricrules.Reader
+	if config.reportPrometheusURL != "" {
+		source, err := prometheus.New(config.reportPrometheusURL)
+		if err != nil {
+			return nil, fmt.Errorf("configure report Prometheus source: %w", err)
+		}
+		metrics = source
+	}
+	report.WithMetrics(metrics, kubernetes.MetricTargetReader{Reader: manager.GetAPIReader()})
 	if err := controller.RegisterReport(manager, report); err != nil {
 		return nil, fmt.Errorf("register namespace report controller: %w", err)
 	}

@@ -1117,6 +1117,13 @@
           "truncated"
         ],
         "properties": {
+          "metricAssessments": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/MetricAssessment"
+            }
+          },
           "namespace": {
             "type": "string"
           },
@@ -1150,6 +1157,68 @@
           },
           "truncated": {
             "type": "boolean"
+          }
+        }
+      },
+      "MetricAssessment": {
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "kind",
+          "state",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SLO",
+              "Capacity"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Healthy",
+              "Firing",
+              "Unknown"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "activeSince": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataThrough": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shortBurnMilli": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "longBurnMilli": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "exhaustionSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

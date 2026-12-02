@@ -12,18 +12,19 @@ import (
 )
 
 type options struct {
-	namespace      string
-	clusterID      string
-	healthAddr     string
-	metricsAddr    string
-	leaderElection bool
-	workers        int
-	retention      time.Duration
-	recheck        time.Duration
-	unavailableFor time.Duration
-	pullEvents     bool
-	eventAckWindow time.Duration
-	runbookActions bool
+	namespace           string
+	clusterID           string
+	healthAddr          string
+	metricsAddr         string
+	leaderElection      bool
+	workers             int
+	retention           time.Duration
+	recheck             time.Duration
+	unavailableFor      time.Duration
+	pullEvents          bool
+	eventAckWindow      time.Duration
+	runbookActions      bool
+	reportPrometheusURL string
 }
 
 func parseOptions(args []string) (options, error) {
@@ -42,6 +43,7 @@ func parseOptions(args []string) (options, error) {
 	flags.BoolVar(&config.pullEvents, "event-pull-enabled", false, "Publish externally acknowledged pull deliveries")
 	flags.DurationVar(&config.eventAckWindow, "event-ack-window", 30*time.Second, "Time to acknowledge a pull delivery before backoff")
 	flags.BoolVar(&config.runbookActions, "runbook-actions", false, "Allow event-driven Runbooks to submit approval-gated actions")
+	flags.StringVar(&config.reportPrometheusURL, "report-prometheus-url", "", "Trusted Prometheus base URL for namespace metric rules")
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
 	}

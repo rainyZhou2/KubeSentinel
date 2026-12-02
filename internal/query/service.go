@@ -170,6 +170,17 @@ func (s *Service) Report(ctx context.Context) (wire.Report, error) {
 	for _, entry := range item.Status.Coverage {
 		result.Coverage = append(result.Coverage, wire.Coverage(entry))
 	}
+	for _, entry := range item.Status.MetricAssessments {
+		assessment := wire.MetricAssessment{Name: entry.Name, Version: entry.Version, Kind: entry.Kind,
+			State: entry.State, Reason: entry.Reason, ActiveSince: optionalTime(entry.ActiveSince),
+			DataThrough: optionalTime(entry.DataThrough), ShortBurnMilli: entry.ShortBurnMilli,
+			LongBurnMilli: entry.LongBurnMilli, ExhaustionSeconds: entry.ExhaustionSeconds}
+		if entry.Target != nil {
+			target := s.ref(entry.Target.Kind, item.Namespace, entry.Target.Name, string(entry.Target.UID))
+			assessment.Target = &target
+		}
+		result.MetricAssessments = append(result.MetricAssessments, assessment)
+	}
 	return result, nil
 }
 

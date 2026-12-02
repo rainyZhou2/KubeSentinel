@@ -100,12 +100,25 @@ func TestEnvironmentIncidentLifecycleAndLeaderHandoff(t *testing.T) {
 	setAvailability(t, ctx, kube, original, corev1.ConditionFalse, time.Now(), 0)
 	reportTemplate := &api.ReliabilityReport{
 		ObjectMeta: metav1.ObjectMeta{Namespace: "workloads", Name: api.NamespaceReportName},
-		Spec:       api.ReportSpec{ClusterID: "envtest", IntervalSeconds: 30},
+		Spec: api.ReportSpec{ClusterID: "envtest", IntervalSeconds: 30, MetricRules: []api.MetricRule{
+			{Name: "checkout-budget", Version: "v1", TargetName: original.Name,
+				SLO: &api.SLORule{ObjectiveBPS: 9900, ShortSeconds: 60, LongSeconds: 30, MinRequests: 1,
+					ShortBurnMilli: 1000, LongBurnMilli: 1000}},
+		}},
 	}
+	if err := kube.Create(ctx, reportTemplate.DeepCopyObject().(*api.ReliabilityReport)); !apierrors.IsInvalid(err) {
+		t.Fatalf("expected non-increasing metric windows to be rejected: %v", err)
+	}
+	reportTemplate.Spec.MetricRules[0].SLO.LongSeconds = 120
 	if err := kube.Create(ctx, reportTemplate); err != nil {
 		t.Fatal(err)
 	}
 	firstReport := expectReport(t, ctx, kube, reportTemplate.Generation)
+	assessments := firstReport.Status.MetricAssessments
+	if len(assessments) != 1 || assessments[0].State != "Unknown" || assessments[0].Reason != "SourceDisabled" ||
+		assessments[0].Target == nil || assessments[0].Target.UID != original.UID {
+		t.Fatalf("unconfigured metric source should retain scoped Unknown evidence: %+v", assessments)
+	}
 	if !hasFinding(firstReport.Status.Faults, "pod.unschedulable", blocked.UID) ||
 		!hasFinding(firstReport.Status.Risks, "deployment.single_replica", original.UID) {
 		t.Fatalf("missing initial namespace findings: %#v", firstReport.Status)

@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"time"
 
 	api "github.com/rainyZhou2/KubeOperator/api/v1alpha1"
 	"github.com/rainyZhou2/KubeOperator/internal/reporting"
@@ -13,9 +14,11 @@ import (
 )
 
 func RegisterReport(manager ctrl.Manager, service *reporting.Service) error {
+	reportOptions := options(1)
+	reportOptions.ReconciliationTimeout = 14 * time.Second
 	return ctrl.NewControllerManagedBy(manager).Named("namespace-report").
 		For(&api.ReliabilityReport{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
-		WithOptions(options(1)).
+		WithOptions(reportOptions).
 		Complete(reconcile.Func(func(ctx context.Context, request reconcile.Request) (reconcile.Result, error) {
 			after, err := service.Reconcile(ctx, request.Namespace, request.Name)
 			if errors.Is(err, reporting.ErrInvalidScope) {

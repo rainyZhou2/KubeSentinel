@@ -87,6 +87,7 @@ helm upgrade --install kubeoperator charts/kubeoperator --kube-context "kind-$cl
   --set-string watchNamespace=workloads --set reportIntervalSeconds=30 --set events.pullEnabled=true --set-string events.ackWindow=3s --set-string unavailableFor=8s --set-string recheck=5s \
   --set scaleWorker.enabled=true --set runbookActions.enabled=true --set-string 'scaleWorker.targets[0]=scale-fixture' \
   --set-string 'scaleWorker.rollbackTargets[0]=scale-fixture' --set-string 'scaleWorker.prometheusURL=http://recovery-prometheus.reliability-system.svc:9090' \
+  --set-string reportPrometheusURL=http://recovery-prometheus.reliability-system.svc:9090 \
   --set query.enabled=true --set-string query.tlsSecret=query-serving-tls --wait --timeout 2m
 kube -n reliability-system get pods -l app.kubernetes.io/name=kubeoperator -o json |
   jq -e '[.items[].spec.nodeName] | unique | length == 2' >/dev/null
@@ -199,6 +200,16 @@ quota_ready() {
     (.status.used // {}) as $used | all(.spec.hard | keys[]; $used[.] != null)' >/dev/null
 }
 wait_until quota_ready
+
+if [[ "${KIND_SCENARIO:-all}" == metric-rules ]]; then
+  source "$root/test/e2e/action-recovery.sh"
+  source "$root/test/e2e/metric-rules.sh"
+  kube -n workloads create deployment scale-fixture --image="$fixture_image"
+  kube -n workloads rollout status deployment/scale-fixture --timeout=90s --request-timeout=100s
+  install_recovery_prometheus "$(kube -n workloads get deployment scale-fixture -o jsonpath='{.metadata.uid}')"
+  verify_metric_rules
+  exit 0
+fi
 
 kube -n workloads apply -f - <<'YAML'
 apiVersion: reliability.kubeoperator.io/v1alpha1
@@ -375,3 +386,6 @@ verify_action_recovery
 
 source "$root/test/e2e/runbook-actions.sh"
 verify_runbook_actions
+
+source "$root/test/e2e/metric-rules.sh"
+verify_metric_rules

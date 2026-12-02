@@ -57,6 +57,9 @@ spec:
             - {{ printf "--unavailable-for=%s" .Values.unavailableFor | quote }}
             - {{ printf "--event-pull-enabled=%t" (default false $events.pullEnabled) | quote }}
             - {{ printf "--event-ack-window=%s" (default "30s" $events.ackWindow) | quote }}
+            {{- with .Values.reportPrometheusURL }}
+            - {{ printf "--report-prometheus-url=%s" . | quote }}
+            {{- end }}
             {{- if $runbookActions }}
             - --runbook-actions
             {{- end }}

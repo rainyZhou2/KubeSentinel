@@ -65,7 +65,7 @@ func TestOpenAPISchemaPropertiesMatchDTOs(t *testing.T) {
 		"DeploymentPage": Page[Deployment]{}, "IncidentPage": Page[Incident]{}, "EventPage": Page[Event]{},
 		"Ref": Ref{}, "Coverage": Coverage{}, "Deployment": Deployment{}, "Incident": Incident{},
 		"Analysis": Analysis{}, "Candidate": Candidate{}, "Event": Event{}, "Action": Action{},
-		"Report": Report{}, "Finding": Finding{}, "Topology": Topology{}, "Edge": Edge{}, "Reference": Reference{},
+		"Report": Report{}, "MetricAssessment": MetricAssessment{}, "Finding": Finding{}, "Topology": Topology{}, "Edge": Edge{}, "Reference": Reference{},
 		"TopologyRequest": TopologyRequest{}, "AnalysisRequest": AnalysisRequest{}, "Capabilities": Capabilities{},
 		"Capability": Capability{}, "Error": Error{},
 	}

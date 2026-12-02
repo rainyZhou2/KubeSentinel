@@ -7,6 +7,8 @@ workers: 2
 retention: 168h
 recheck: 1m
 reportIntervalSeconds: 60
+reportPrometheusURL: ''
+reportMetricRules: []
 unavailableFor: 30s
 events:
   pullEnabled: false

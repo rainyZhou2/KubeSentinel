@@ -6,3 +6,6 @@ metadata:
 spec:
   clusterID: {{ required "clusterID is required" .Values.clusterID | quote }}
   intervalSeconds: {{ .Values.reportIntervalSeconds }}
+  {{- with .Values.reportMetricRules }}
+  metricRules: {{- toYaml . | nindent 4 }}
+  {{- end }}
